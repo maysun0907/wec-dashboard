@@ -6,6 +6,7 @@ from sqlalchemy import delete, func
 
 from app import models
 from app.db import engine, SessionLocal
+from app.ingest.public_cache import stage_public_cache
 from app.ingest.snapshot import source_snapshot
 from app.ingest.revisions import record_revision
 
@@ -56,6 +57,7 @@ def refresh_archive(year: int):
                 record_revision(db, scope=f"archive-standings:{year}", source_url=url, payload=payload)
                 db.info["require_official_timing"] = True
                 race_rows = enrich_race_results(db, season.id, year)
+                stage_public_cache(db, year, include_catalog=True)
                 db.commit()
                 return {**counts, "race_rows": race_rows}
 

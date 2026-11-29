@@ -26,6 +26,7 @@ from sqlalchemy import text
 
 from app import models
 from app.db import SessionLocal, engine
+from app.ingest.public_cache import deliver_public_cache, stage_public_cache
 from app.ingest.wikipedia import SourceDataError
 from app.ingest.snapshot import source_snapshot
 from app.ingest.change_detection import unchanged_sources
@@ -208,8 +209,7 @@ def adaptive_scheduler_enabled(
 
 
 def load_schedule(year: int) -> ScheduleSnapshot:
-    db = SessionLocal()
-    try:
+    with SessionLocal() as db:
         season = db.query(models.Season).filter(models.Season.year == year).first()
         if season is None:
             return ScheduleSnapshot()
@@ -252,8 +252,6 @@ def load_schedule(year: int) -> ScheduleSnapshot:
             if session.start_time is not None
         )
         return ScheduleSnapshot(events=events, sessions=sessions)
-    finally:
-        db.close()
 
 
 @contextmanager
@@ -312,8 +310,12 @@ def refresh_active_sessions(
         "weather_sessions": 0,
     }
 
-    db = SessionLocal()
-    try:
+    if not by_event:
+        return summary
+    # Standalone timing helpers commit; savepoints keep the publish atomic.
+    with engine.begin() as connection, SessionLocal(
+        bind=connection, join_transaction_mode="create_savepoint"
+    ) as db:
         for event_id, session_types in by_event.items():
             event = events[event_id]
             practice_types = session_types.intersection({"FP1", "FP2", "FP3", "FP4", "WARMUP"})
@@ -348,16 +350,12 @@ def refresh_active_sessions(
                 event_id=event.id,
                 session_types=session_types,
             )
-        # Existing collectors commit progressively for their CLI callers. The
-        # final commit also keeps future flush-only targeted collectors durable;
-        # rollback below applies to work not already committed by a helper.
+        for year in {events[event_id].year for event_id in by_event}:
+            ids = {event_id for event_id in by_event if events[event_id].year == year}
+            stage_public_cache(db, year, event_ids=ids,
+                               include_championship=any("RACE" in by_event[event_id] for event_id in ids))
         db.commit()
-        return summary
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
+    return summary
 
 
 def _utc_now() -> datetime:
@@ -391,6 +389,8 @@ def refresh_recent_race_results(snapshot: ScheduleSnapshot, now: datetime) -> di
             db.info["require_official_timing"] = True
             rows = sum(enrich_race_results(db, event.season_id, event.year,
                                           event_id=event.id) for event in recent)
+            for year in {event.year for event in recent}:
+                stage_public_cache(db, year, event_ids={event.id for event in recent if event.year == year})
             db.commit()
     return {"events": len(recent), "race_rows": rows}
 
@@ -472,6 +472,7 @@ def run_scheduled_ingest(
             except Exception as exc:
                 log.exception("archive_refresh_rejected", error=str(exc))
 
+        deliver_public_cache()
         now = _as_utc(now_fn())
         remaining = max(0.0, deadline_monotonic - monotonic_fn())
         if not has_hot_window_between(
@@ -515,6 +516,7 @@ def run_scheduled_ingest(
             except Exception as exc:
                 log.exception("hot_ingest_failed", error=str(exc))
                 continue
+            deliver_public_cache()
             log.info(
                 "hot_ingest_completed",
                 active_session_types=sorted({session.type for session in sessions}),

@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import datetime, timezone
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from bs4 import BeautifulSoup, Tag
 from sqlalchemy import delete
@@ -26,6 +26,16 @@ from app.ingest.change_detection import fetch_text
 BASE_URL = "https://www.fiawec.com"
 USER_AGENT = "wec-dashboard/0.1 (open-source dashboard for FIA WEC fans)"
 
+# The 2026 Monza final LMGT3 driver classification explicitly identifies
+# Martin Berry at P17/31. FIA's HTML can leave his name and number blank.
+MONZA_LMGT3_FINAL = (
+    "https://files.alkamelcloud.com/wec/results/15_2026/"
+    "08_AUTODROMO%20NAZIONALE%20DI%20MONZA/689_FIA%20WEC/"
+    "ZZ_Final%20Championship%20Points/"
+    "04_2026_FIA_Endurance_Trophy_for_LMGT3_Drivers_After_Monza.pdf"
+)
+MONZA_BERRY_POINTS = ("0", "1", "0", "8", "8", "0", "8", "6")
+
 StandingKind = Literal["drivers", "manufacturers", "teams"]
 
 
@@ -36,6 +46,7 @@ class PublishedStanding(TypedDict):
     points: float
     name: str
     car_number: str | None
+    identity_source_url: NotRequired[str]
 
 
 _REQUIRED_TABLES: set[tuple[StandingKind, str]] = {
@@ -99,6 +110,8 @@ def _row_values(
     table: Tag,
     kind: StandingKind,
     race_class: str,
+    *,
+    repair_monza_lmgt3: bool = False,
 ) -> list[PublishedStanding]:
     header_row = table.select_one("thead tr")
     if header_row is None:
@@ -125,6 +138,7 @@ def _row_values(
         raise ValueError(f"{race_class} {kind} table has no car number")
 
     out: list[PublishedStanding] = []
+    repaired = False
     for tr in table.select("tbody tr"):
         cells = tr.find_all(["th", "td"], recursive=False)
         required_index = max(position_col, points_col, entity_col)
@@ -137,42 +151,57 @@ def _row_values(
         points = _parse_points(cells[points_col].get_text(" ", strip=True))
         car_number = None
         if number_col is not None:
-            car_number = cells[number_col].get_text(" ", strip=True).lstrip("#")
-            if not car_number:
-                raise ValueError(f"missing car number in {race_class} {kind}")
+            car_number = cells[number_col].get_text(" ", strip=True).removeprefix("#").strip()
 
+        identity_source_url = None
         if kind == "drivers":
             names = [
                 link.get_text(" ", strip=True)
                 for link in cells[entity_col].select('a[href*="/driver/"]')
                 if link.get_text(" ", strip=True)
             ]
-            if not names:
-                raise ValueError(
-                    f"driver links missing in {race_class} standings row"
-                )
+            if (repair_monza_lmgt3 and race_class == "LMGT3"
+                    and not car_number and not cells[entity_col].get_text(" ", strip=True)
+                    and (position, points) == (17, 31)
+                    and tuple(cell.get_text(" ", strip=True)
+                              for cell in cells[entity_col + 1:points_col]) == MONZA_BERRY_POINTS):
+                if repaired:
+                    raise ValueError("duplicate anonymous 2026 Monza LMGT3 standing")
+                car_number, names = "61", ["MARTIN BERRY"]
+                identity_source_url = MONZA_LMGT3_FINAL
+                repaired = True
         else:
             names = [cells[entity_col].get_text(" ", strip=True)]
-            if not names[0]:
-                raise ValueError(f"missing name in {race_class} {kind} row")
+        if number_col is not None and not car_number:
+            raise ValueError(f"missing car number in {race_class} {kind}")
+        if not names or not names[0]:
+            if kind == "drivers":
+                raise ValueError(f"driver links missing in {race_class} standings row")
+            raise ValueError(f"missing name in {race_class} {kind} row")
 
         for name in names:
-            out.append(
-                {
-                    "kind": kind,
-                    "race_class": race_class,
-                    "position": position,
-                    "points": points,
-                    "name": name,
-                    "car_number": car_number,
-                }
-            )
+            standing: PublishedStanding = {
+                "kind": kind,
+                "race_class": race_class,
+                "position": position,
+                "points": points,
+                "name": name,
+                "car_number": car_number,
+            }
+            if identity_source_url:
+                standing["identity_source_url"] = identity_source_url
+            out.append(standing)
     if not out:
         raise ValueError(f"{race_class} {kind} table parsed zero rows")
+    if repaired:
+        peers = {_normalize_name(row["name"]) for row in out
+                 if (row["car_number"], row["position"], row["points"]) == ("61", 17, 31)}
+        if peers != {"martin berry", "maxime martin", "rui andrade"}:
+            raise ValueError("2026 Monza LMGT3 standings no longer match the verified repair")
     return out
 
 
-def parse_published_standings(html: str) -> list[PublishedStanding]:
+def parse_published_standings(html: str, *, repair_monza_lmgt3: bool = False) -> list[PublishedStanding]:
     soup = BeautifulSoup(html, "lxml")
     tables: dict[tuple[StandingKind, str], Tag] = {}
     for button in soup.find_all("button"):
@@ -194,7 +223,7 @@ def parse_published_standings(html: str) -> list[PublishedStanding]:
 
     rows: list[PublishedStanding] = []
     for (kind, race_class), table in tables.items():
-        rows.extend(_row_values(table, kind, race_class))
+        rows.extend(_row_values(table, kind, race_class, repair_monza_lmgt3=repair_monza_lmgt3))
 
     seen: set[tuple[str, str, str, str | None]] = set()
     for row in rows:
@@ -297,7 +326,15 @@ def ingest_fiawec_standings(
 ) -> dict[str, int]:
     """Replace one season's standings with the current official tables."""
     html = html or fetch_season_page(year)
-    published = parse_published_standings(html)
+    after_event = (
+        db.query(models.Event)
+        .filter(models.Event.id == after_event_id, models.Event.season_id == season_id)
+        .one_or_none()
+    )
+    if after_event is None:
+        raise ValueError(f"unknown standings event id: {after_event_id}")
+    repair_monza_lmgt3 = year == 2026 and after_event.round == 8 and "monza" in after_event.name.casefold()
+    published = parse_published_standings(html, repair_monza_lmgt3=repair_monza_lmgt3)
 
     race_class_ids = {
         name: race_class_id
@@ -323,16 +360,6 @@ def ingest_fiawec_standings(
 
     drivers_by_car: dict[tuple[str, str], list[models.Driver]] = {}
     drivers_by_class: dict[str, dict[int, models.Driver]] = {}
-    after_event = (
-        db.query(models.Event)
-        .filter(
-            models.Event.id == after_event_id,
-            models.Event.season_id == season_id,
-        )
-        .one_or_none()
-    )
-    if after_event is None:
-        raise ValueError(f"unknown standings event id: {after_event_id}")
     completed_rounds = {
         round_number
         for (round_number,) in (

@@ -215,6 +215,7 @@
     "lmp1TeamsNote": "Nur Privatteam-Trophäe; Werksteams fuhren um den Herstellerpokal."
   },
   "seasons": {
+    "roundPodiums": "Podien je Rennen",
     "compareSeasons": "Saisons vergleichen",
     "addSeason": "Saison hinzufügen",
     "sideBySide": "Nebeneinander",

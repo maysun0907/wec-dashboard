@@ -131,14 +131,15 @@ export default async function HomePage({ params }: SeasonPageProps) {
   if (last) {
     lastEventName = last.name;
     try {
-      const detail = await getEvent(last.id);
+      const revalidate = eventDataRevalidateSeconds(last, today);
+      const detail = await getEvent(last.id, { revalidate });
       const raceSession = getSessionByType(
         sanitizeSessionSchedule(last, detail.sessions),
         "RACE",
       );
       if (raceSession) {
         const all = await getSessionResults(raceSession.id, {
-          revalidate: eventDataRevalidateSeconds(last, today),
+          eventId: last.id, eventYear: year, revalidate,
         });
         // Top 5 per class, ordered by class position. LMP2 is intentionally
         // included here when an event (notably Le Mans) has it, even though
@@ -169,7 +170,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
   let nextRaceStart: string | null = null;
   if (next) {
     try {
-      const detail = await getEvent(next.id);
+      const detail = await getEvent(next.id, { revalidate: eventDataRevalidateSeconds(next, today) });
       const raceSession = getSessionByType(detail.sessions, "RACE");
       nextRaceStart =
         raceSession &&
@@ -331,13 +332,14 @@ async function buildSeasonRecap(
     4,
     async (e) => {
       try {
-        const detail = await getEvent(e.id);
+        const revalidate = eventDataRevalidateSeconds(e, now);
+        const detail = await getEvent(e.id, { revalidate });
         const race = sanitizeSessionSchedule(e, detail.sessions).find(
           (s) => s.type === "RACE",
         );
         if (!race) return;
         const all = await getSessionResults(race.id, {
-          revalidate: eventDataRevalidateSeconds(e, now),
+          eventId: e.id, eventYear: year, revalidate,
         });
         const winners: { raceClass: RaceClass; row: SessionResult }[] = [];
         for (const r of all) {

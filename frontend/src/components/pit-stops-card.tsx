@@ -40,17 +40,21 @@ function durationTone(ms: number | null): string {
 }
 
 export async function PitStopsCard({
+  eventId,
+  eventYear,
   sessionId,
   revalidate,
   revision,
 }: {
+  eventId: number;
+  eventYear: number;
   sessionId: number;
   revalidate?: number;
   revision?: string | null;
 }) {
   let stops: PitStop[] = [];
   try {
-    stops = await getPitStops(sessionId, { revalidate, revision });
+    stops = await getPitStops(sessionId, { eventId, eventYear, revalidate, revision });
   } catch {
     return null;
   }

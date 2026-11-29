@@ -235,6 +235,67 @@ def test_parser_rejects_a_partial_official_response() -> None:
         parse_published_standings(partial)
 
 
+def _monza_lmgt3_html():
+    other_tables = FIA_STANDINGS_HTML.split("<button>FIA Endurance Trophy for LMGT3 Drivers")[0]
+    return other_tables + """
+    <button>FIA Endurance Trophy for LMGT3 Drivers</button>
+    <table>
+      <thead><tr><th>Pos.</th><th>Man.</th><th>N°</th><th>Drivers</th>
+        <th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+        <th>Race pts</th><th>Total points</th></tr></thead>
+      <tbody>
+        <tr><td>17</td><td><div></div></td><td></td><td></td>
+          <td>0</td><td>1</td><td>0</td><td>8</td><td>8</td><td>0</td><td>8</td><td>6</td><td>31</td></tr>
+        <tr><td>17</td><td></td><td>#61</td><td>
+          <a href="/en/driver/2026/157">MAXIME MARTIN</a>
+          <a href="/en/driver/2026/9873">RUI ANDRADE</a>
+        </td><td>0</td><td>1</td><td>0</td><td>8</td><td>8</td><td>0</td><td>8</td><td>6</td><td>31</td></tr>
+      </tbody>
+    </table>
+    """
+
+
+def test_recovers_verified_monza_driver_without_creating_an_entry():
+    from app.ingest.fiawec_standings import MONZA_LMGT3_FINAL
+
+    html = _monza_lmgt3_html()
+    db, season, event = _db()
+    try:
+        with pytest.raises(ValueError, match="missing car number"):
+            ingest_fiawec_standings(db, season.id, 2026, event.id, html=html)
+
+        car = db.query(models.Car).filter_by(number="54").one()
+        car.number = "61"
+        db.query(models.Driver).filter_by(name="Thomas Flohr").one().name = "Martin Berry"
+        peers = [models.Driver(name=name) for name in ("Maxime Martin", "Rui Andrade")]
+        db.add_all(peers)
+        db.flush()
+        db.add_all(models.CarDriver(car_id=car.id, season_id=season.id, driver_id=driver.id) for driver in peers)
+        event.round, event.name = 8, "6 Hours of Monza"
+        db.flush()
+        html = html.replace("#54", "#61")
+        counts = ingest_fiawec_standings(db, season.id, 2026, event.id, html=html)
+        assert counts == {"drivers": 6, "manufacturers": 1, "teams": 2}
+        driver = db.query(models.Driver).filter_by(name="Martin Berry").one()
+        standing = db.query(models.StandingDriver).filter_by(driver_id=driver.id).one()
+        assert (standing.car_id, standing.position, standing.points) == (car.id, 17, 31)
+        assert db.query(models.CarDriver).filter_by(car_id=car.id).count() == 3
+        assert MONZA_LMGT3_FINAL in db.query(models.SourceRevision).one().payload_json
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("<td>6</td><td>31</td>", "<td>5</td><td>30</td>"),
+    ("<td>17</td>", "<td>18</td>"),
+    ("RUI ANDRADE", "UNRELATED DRIVER"),
+    ("#61", "#79"),
+])
+def test_repair_does_not_guess_when_the_source_changes(before, after):
+    with pytest.raises(ValueError, match="missing car number|verified repair"):
+        parse_published_standings(_monza_lmgt3_html().replace(before, after), repair_monza_lmgt3=True)
+
+
 def test_substitute_standings_resolve_name_across_car_numbers():
     db, season, event = _db()
     try:

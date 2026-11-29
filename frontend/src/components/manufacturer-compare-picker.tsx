@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Plus, X } from "lucide-react";
 import {
@@ -15,7 +14,7 @@ import {
 import { ManufacturerLogo } from "@/components/manufacturer-logo";
 import { type StandingManufacturer } from "@/lib/api";
 
-const MAX = 5;
+import { MAX_ENTITIES, writeToolQuery } from "@/lib/tool-query";
 
 const CHIP_COLORS = [
   "var(--chart-1)",
@@ -31,8 +30,6 @@ type Props = {
 };
 
 export function ManufacturerComparePicker({ selected, catalog }: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const t = useTranslations("manufacturers");
   const common = useTranslations("common");
@@ -52,15 +49,11 @@ export function ManufacturerComparePicker({ selected, catalog }: Props) {
   );
 
   function pushIds(ids: number[]) {
-    const params = new URLSearchParams();
-    params.set("ids", ids.join(","));
-    router.push(`${pathname}?${params.toString()}`, {
-      scroll: false,
-    });
+    writeToolQuery({ ids: ids.join(",") });
   }
 
   function add(id: number) {
-    if (selected.length >= MAX) return;
+    if (selected.length >= MAX_ENTITIES) return;
     setOpen(false);
     pushIds([...selected.map((m) => m.manufacturerId), id]);
   }
@@ -71,7 +64,7 @@ export function ManufacturerComparePicker({ selected, catalog }: Props) {
     );
   }
 
-  const atMax = selected.length >= MAX;
+  const atMax = selected.length >= MAX_ENTITIES;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -108,7 +101,7 @@ export function ManufacturerComparePicker({ selected, catalog }: Props) {
       >
         <Plus className="size-3.5" />
         {t("addManufacturer")}
-        {atMax && <span className="text-xs">{t("maxN", { n: MAX })}</span>}
+        {atMax && <span className="text-xs">{t("maxN", { n: MAX_ENTITIES })}</span>}
       </button>
 
       <CommandDialog

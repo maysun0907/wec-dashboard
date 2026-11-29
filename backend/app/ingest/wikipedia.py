@@ -1994,6 +1994,7 @@ def _ingest_standings(
 @source_snapshot
 def ingest(year: int = DEFAULT_YEAR, url: str = DEFAULT_URL) -> dict:
     import structlog
+    from app.ingest.public_cache import stage_public_cache
     from app.logging import configure_logging
 
     configure_logging()
@@ -2014,6 +2015,7 @@ def ingest(year: int = DEFAULT_YEAR, url: str = DEFAULT_URL) -> dict:
     db.info["require_official_timing"] = True
     try:
         season = get_or_create_season(db, year)
+        previous_event_ids = set(db.scalars(select(models.Event.id).where(models.Event.season_id == season.id)))
         def timing_counts():
             return dict(db.query(models.SessionResult.session_id, func.count(models.SessionResult.id))
                         .join(models.Session, models.SessionResult.session_id == models.Session.id)
@@ -2132,6 +2134,7 @@ def ingest(year: int = DEFAULT_YEAR, url: str = DEFAULT_URL) -> dict:
         refreshed_counts = timing_counts()
         if any(refreshed_counts.get(sid, 0) < count for sid, count in previous_counts.items()):
             raise SourceDataError("Timing coverage decreased; previous season retained for review")
+        stage_public_cache(db, year, previous_event_ids=previous_event_ids, include_catalog=True)
         db.commit()
         transaction.commit()
         summary = {
@@ -2200,6 +2203,8 @@ def main() -> None:
             )
             return
     ingest(year=year, url=url)
+    from app.ingest.public_cache import deliver_public_cache
+    deliver_public_cache()
 
 
 if __name__ == "__main__":

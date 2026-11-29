@@ -16,9 +16,9 @@ export function generateStaticParams() {
   return [];
 }
 
-// Cap the lifetime of even an empty page or a not-yet-valid future URL.
-// Race-sensitive reads can lower this to one minute.
-export const revalidate = 3600;
+// Archive and editorial pages can be reused for a day. Reads of recent
+// calendars and live results lower the route TTL where needed.
+export const revalidate = 86400;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

@@ -123,6 +123,7 @@ class SessionOut(_OrmBase):
 
 class EventDetailOut(_BaseSchema):
     id: int
+    season_year: int
     round: int
     name: str
     date_start: date

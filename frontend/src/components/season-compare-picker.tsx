@@ -1,11 +1,10 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Plus, X } from "lucide-react";
 import { type Season } from "@/lib/api";
 
-const MAX = 3;
+import { MAX_SEASONS, writeToolQuery } from "@/lib/tool-query";
 
 const CHIP_COLORS = [
   "var(--chart-1)",
@@ -19,8 +18,6 @@ type Props = {
 };
 
 export function SeasonComparePicker({ selected, catalog }: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
   const t = useTranslations("seasons");
   const common = useTranslations("common");
   const remaining = catalog
@@ -29,13 +26,11 @@ export function SeasonComparePicker({ selected, catalog }: Props) {
     .sort((a, b) => b - a);
 
   function pushYears(years: number[]) {
-    const params = new URLSearchParams();
-    params.set("years", years.join(","));
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    writeToolQuery({ years: years.join(",") });
   }
 
   function add(year: number) {
-    if (selected.length >= MAX) return;
+    if (selected.length >= MAX_SEASONS) return;
     pushYears([...selected, year].sort((a, b) => b - a));
   }
 
@@ -68,7 +63,7 @@ export function SeasonComparePicker({ selected, catalog }: Props) {
         </span>
       ))}
 
-      {selected.length < MAX && remaining.length > 0 && (
+      {selected.length < MAX_SEASONS && remaining.length > 0 && (
         <details className="relative">
           <summary
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-border px-3 py-1 text-sm text-muted-foreground transition-colors hover:border-solid hover:text-foreground [&::-webkit-details-marker]:hidden"

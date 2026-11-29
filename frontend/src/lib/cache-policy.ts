@@ -10,6 +10,14 @@ export const RACE_WEEK_REVALIDATE_SECONDS = 60;
 export const OFF_WEEK_REVALIDATE_SECONDS = 60 * 60;
 export const ARCHIVE_REVALIDATE_SECONDS = 24 * 60 * 60;
 
+/** Schedule and roster edits have their own invalidation; don't consult the
+ * active calendar just to determine the cache lifetime of an old roster. */
+export function catalogRevalidateSeconds(year?: number | null, now = new Date()): number {
+  return year != null && year < now.getUTCFullYear()
+    ? ARCHIVE_REVALIDATE_SECONDS
+    : OFF_WEEK_REVALIDATE_SECONDS;
+}
+
 const RACE_WEEK_LEAD_DAYS = 6;
 const POST_RACE_GRACE_DAYS = 2;
 const CORRECTION_WINDOW_DAYS = 120;
@@ -23,7 +31,7 @@ export type RaceWindow = {
 function eventWindow(event: RaceWindow): { start: number; end: number } | null {
   const raceStart = Date.parse(`${event.dateStart}T00:00:00.000Z`);
   const raceEnd = Date.parse(`${event.dateEnd}T23:59:59.999Z`);
-  if (!Number.isFinite(raceStart) || !Number.isFinite(raceEnd)) return null;
+  if (!Number.isFinite(raceStart) || !Number.isFinite(raceEnd) || raceEnd < raceStart) return null;
 
   return {
     start: raceStart - RACE_WEEK_LEAD_DAYS * DAY_MS,
@@ -75,7 +83,7 @@ export function seasonDataRevalidateSeconds(
     .map(eventWindow)
     .filter((window): window is { start: number; end: number } => window !== null);
   if (
-    windows.length > 0 &&
+    events.length > 0 && windows.length === events.length &&
     windows.every((window) => now.getTime() > window.end + CORRECTION_WINDOW_DAYS * DAY_MS)
   ) {
     return ARCHIVE_REVALIDATE_SECONDS;

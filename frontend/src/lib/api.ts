@@ -3,15 +3,24 @@ import { parseEventRevision } from "@/lib/event-revision";
 import { cache } from "react";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
+  catalogRevalidateSeconds,
   eventDataRevalidateSeconds,
   isRaceWeek,
+  OFF_WEEK_REVALIDATE_SECONDS,
   seasonDataRevalidateSeconds,
 } from "@/lib/cache-policy";
+import {
+  CAREER_CACHE_TAG,
+  SEASONS_CACHE_TAG,
+  catalogCacheTag,
+  eventCacheTag,
+  seasonCacheTag,
+} from "@/lib/public-cache";
 
 // API client for the WEC Dashboard backend.
 //
-// All `fetch` calls run server-side (Server Components) and use Next.js
-// time-based revalidation. Tune per resource by data volatility.
+// Server reads use Next's data cache. Browser tools pass a cancellation signal
+// to fetch directly from the same public API rather than via a Vercel route.
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -78,7 +87,7 @@ export type Session = {
   resultsUpdatedAt?: string | null;
 };
 
-export type EventDetail = Event & { sessions: Session[] };
+export type EventDetail = Event & { sessions: Session[]; seasonYear?: number };
 
 /**
  * Reject obviously mis-associated session timestamps before they reach a
@@ -567,7 +576,14 @@ export type Season = {
 // matches the cron cadence (race weekends) or trades freshness for
 // edge-cache hit rate (detail pages users browse between weekends).
 
-type FetchOpts = { revalidate?: number; revision?: string | null };
+type FetchOpts = {
+  revalidate?: number;
+  revision?: string | null;
+  eventId?: number;
+  eventYear?: number | null;
+  signal?: AbortSignal;
+};
+type CacheOpts = FetchOpts & { tags?: string[] };
 
 export class ApiError extends Error {
   constructor(
@@ -587,10 +603,10 @@ export function isApiNotFound(error: unknown): error is ApiError {
 // A timeout signal opts out of fetch request memoization. Share identical
 // reads within one server render explicitly; persistent freshness still uses
 // the race-aware Next cache below. Primitive arguments ensure cache hits.
-const readApi = cache(async (path: string, revalidate: number): Promise<unknown> => {
+const readApi = cache(async (path: string, revalidate: number, tags: string): Promise<unknown> => {
   const res = await fetch(`${API_URL}${path}`, {
     signal: AbortSignal.timeout(15_000),
-    next: { revalidate },
+    next: { revalidate, tags: tags ? tags.split(",") : [] },
   });
   if (!res.ok) {
     throw new ApiError(path, res.status, res.statusText);
@@ -598,11 +614,16 @@ const readApi = cache(async (path: string, revalidate: number): Promise<unknown>
   return res.json();
 });
 
-async function api<T>(path: string, opts: FetchOpts = {}): Promise<T> {
+async function api<T>(path: string, opts: CacheOpts = {}): Promise<T> {
+  if (opts.signal) {
+    const response = await fetch(`${API_URL}${path}`, { signal: opts.signal });
+    if (!response.ok) throw new ApiError(path, response.status, response.statusText);
+    return response.json();
+  }
   const key = opts.revision
     ? `${path}${path.includes("?") ? "&" : "?"}revision=${encodeURIComponent(opts.revision)}`
     : path;
-  return readApi(key, opts.revalidate ?? 300) as Promise<T>;
+  return readApi(key, opts.revalidate ?? 300, opts.tags?.join(",") ?? "") as Promise<T>;
 }
 
 /** Append `year=` to the path if specified. Falsy values omit the param so
@@ -623,36 +644,34 @@ async function raceAwareRevalidate(
   fallback: number,
 ): Promise<number> {
   try {
-    const events = await api<Event[]>(withYear("/api/v1/events", year), {
-      revalidate: 3600,
-    });
+    const events = await getEvents(year);
     return seasonDataRevalidateSeconds(events);
   } catch {
     return fallback;
   }
 }
 
-/**
- * Resolve the cache window for one event without making every historical
- * round volatile whenever the current championship reaches race week.
- * Events outside the current-season schedule are treated as immutable
- * archives. A schedule outage falls back to the caller's conservative TTL.
- */
-async function eventAwareRevalidate(
-  eventId: number,
-  fallback: number,
-): Promise<number> {
-  try {
-    const events = await api<Event[]>("/api/v1/events", {
-      revalidate: 3600,
-    });
-    const event = events.find((candidate) => candidate.id === eventId);
-    return event
-      ? eventDataRevalidateSeconds(event)
-      : ARCHIVE_REVALIDATE_SECONDS;
-  } catch {
-    return fallback;
-  }
+function catalogOpts(year?: number | null, opts: FetchOpts = {}): CacheOpts {
+  return {
+    ...opts,
+    revalidate: opts.revalidate ?? catalogRevalidateSeconds(year),
+    tags: [catalogCacheTag(year)],
+  };
+}
+
+function seasonOpts(year: number | null | undefined, opts: FetchOpts): CacheOpts {
+  return { ...opts, revalidate: opts.revalidate ?? 300, tags: [seasonCacheTag(year)] };
+}
+
+function sessionOpts(opts: FetchOpts, fallback: number): CacheOpts {
+  const tags = [];
+  if (opts.eventId !== undefined) tags.push(eventCacheTag(opts.eventId));
+  if (opts.eventYear != null) tags.push(catalogCacheTag(opts.eventYear));
+  return {
+    ...opts,
+    revalidate: opts.revalidate ?? fallback,
+    tags,
+  };
 }
 
 // --- Sitemap snapshot ---
@@ -756,24 +775,34 @@ export async function getSitemapSnapshot(): Promise<SitemapSnapshot> {
 // --- Endpoints ---
 
 export const getSeasons = () =>
-  api<Season[]>("/api/v1/seasons", { revalidate: 3600 });
+  api<Season[]>("/api/v1/seasons", {
+    revalidate: ARCHIVE_REVALIDATE_SECONDS,
+    tags: [SEASONS_CACHE_TAG],
+  });
 
 export const getAllTimeStats = async (opts: FetchOpts = {}) =>
   api<AllTimeStats>("/api/v1/stats/all-time", {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(null, 3600)),
+    tags: [CAREER_CACHE_TAG],
   });
 
-// Circuits / drivers / teams change rarely during a season — 1 hour.
-export const getCircuits = (year?: number | null) =>
-  api<Circuit[]>(withYear("/api/v1/circuits", year), { revalidate: 3600 });
+export const getCircuits = (year?: number | null, opts: FetchOpts = {}) =>
+  api<Circuit[]>(withYear("/api/v1/circuits", year), catalogOpts(year, opts));
 
 export const getCircuit = async (id: number, opts: FetchOpts = {}) =>
   api<CircuitDetail>(`/api/v1/circuits/${id}`, {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(null, 3600)),
+    tags: [CAREER_CACHE_TAG],
   });
 
-export const getDrivers = (year?: number | null) =>
-  api<DriverEntry[]>(withYear("/api/v1/drivers", year), { revalidate: 3600 });
+export const getDrivers = (year?: number | null, opts: FetchOpts = {}) =>
+  api<DriverEntry[]>(withYear("/api/v1/drivers", year), catalogOpts(year, opts));
+
+export const getDriverComparison = (
+  id: number, raceClass: RaceClass, year: number, signal: AbortSignal,
+) => api<DriverResult[]>(
+  withYear(`/api/v1/drivers/${id}/comparison?raceClass=${raceClass}`, year), { signal },
+);
 
 // Result-derived detail pages follow the season schedule: one minute around
 // a race weekend, one hour between rounds, and one day for finished seasons.
@@ -784,10 +813,11 @@ export const getDriver = async (
 ) =>
   api<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
+    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
   });
 
-export const getTeams = (year?: number | null) =>
-  api<TeamEntry[]>(withYear("/api/v1/teams", year), { revalidate: 600 });
+export const getTeams = (year?: number | null, opts: FetchOpts = {}) =>
+  api<TeamEntry[]>(withYear("/api/v1/teams", year), catalogOpts(year, opts));
 
 export const getTeam = async (
   id: number,
@@ -796,6 +826,7 @@ export const getTeam = async (
 ) =>
   api<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
+    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
   });
 
 export const getManufacturer = async (
@@ -805,10 +836,11 @@ export const getManufacturer = async (
 ) =>
   api<ManufacturerDetail>(withYear(`/api/v1/manufacturers/${id}`, year), {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
+    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
   });
 
 export const getCarModels = (year?: number | null) =>
-  api<CarModelSummary[]>(withYear("/api/v1/cars", year), { revalidate: 1800 });
+  api<CarModelSummary[]>(withYear("/api/v1/cars", year), catalogOpts(year));
 
 export const getCarModel = async (
   slug: string,
@@ -817,6 +849,7 @@ export const getCarModel = async (
 ) =>
   api<CarModelDetail>(withYear(`/api/v1/cars/${slug}`, year), {
     revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
+    tags: [catalogCacheTag(year), seasonCacheTag(year)],
   });
 
 export type BopRow = {
@@ -838,31 +871,38 @@ export type BopEvent = {
 };
 
 export const getBop = (year?: number | null) =>
-  api<BopEvent[]>(withYear("/api/v1/bop", year), { revalidate: 3600 });
+  api<BopEvent[]>(withYear("/api/v1/bop", year), catalogOpts(year));
 
 // This shared schedule snapshot is lightweight and also drives race-window
 // selection for the result endpoints below.
-export const getEvents = (year?: number | null) =>
-  api<Event[]>(withYear("/api/v1/events", year), { revalidate: 3600 });
+export const getEvents = (year?: number | null, opts: FetchOpts = {}) =>
+  api<Event[]>(withYear("/api/v1/events", year), catalogOpts(year, opts));
 
-// Event detail contains the schedule and session IDs. Only a matching current
-// season event follows its race window; historical event IDs stay on a daily
-// cache even while a different round is live.
-export const getEvent = async (id: number, opts: FetchOpts = {}) =>
+export const getEvent = (id: number, opts: FetchOpts = {}) =>
   api<EventDetail>(`/api/v1/events/${id}`, {
+    revalidate: OFF_WEEK_REVALIDATE_SECONDS,
     ...opts,
-    revalidate: opts.revalidate ?? (await eventAwareRevalidate(id, 3600)),
+    tags: [eventCacheTag(id)],
   });
 
 export const getRaceEventSnapshot = cache(async (id: number, scheduledEvent?: Event) => {
-  const event = scheduledEvent ?? await getEvent(id);
+  // Avoid inheriting the latest season's hourly TTL on archived races.
+  const seed = scheduledEvent ? null : await getEvent(id, { revalidate: ARCHIVE_REVALIDATE_SECONDS });
+  const event = scheduledEvent ?? seed!;
   const revalidate = eventDataRevalidateSeconds(event);
   if (!isRaceWeek(event)) {
-    return { event: await getEvent(id), revision: null };
+    return {
+      event: seed && revalidate === ARCHIVE_REVALIDATE_SECONDS
+        ? seed
+        : await getEvent(id, { revalidate }),
+      revision: null,
+    };
   }
   let revision: string | null = null;
   try {
-    revision = parseEventRevision(await api(`/api/v1/events/${id}/revision`, { revalidate }));
+    revision = parseEventRevision(await api(`/api/v1/events/${id}/revision`, {
+      revalidate, tags: [eventCacheTag(id)],
+    }));
   } catch {
     // The event and its normal cache remain usable while the revision check
     // is unavailable (including when the frontend deploys before the API).
@@ -877,10 +917,7 @@ export const getSessionResults = (
   sessionId: number,
   opts: FetchOpts = {},
 ) =>
-  api<SessionResult[]>(`/api/v1/sessions/${sessionId}/results`, {
-    ...opts,
-    revalidate: opts.revalidate ?? 60,
-  });
+  api<SessionResult[]>(`/api/v1/sessions/${sessionId}/results`, sessionOpts(opts, 60));
 
 export type LapChartCar = {
   carNumber: string;
@@ -903,18 +940,10 @@ export type LapChart = {
   incidents: LapChartIncident[];
 };
 
-// Callers on race pages pass the event-aware window. The five-minute default
-// remains a conservative fallback for any standalone consumer.
+// Browser charts read Railway directly. The cached server path remains for
+// the compatibility endpoint used by older tabs.
 export const getLapChart = (sessionId: number, opts: FetchOpts = {}) =>
-  api<LapChart>(`/api/v1/sessions/${sessionId}/lap-chart`, {
-    revalidate: opts.revalidate ?? 300,
-  });
-
-export async function getLiveLapChart(sessionId: number, signal: AbortSignal): Promise<LapChart> {
-  const response = await fetch(`${API_URL}/api/v1/sessions/${sessionId}/lap-chart`, { signal });
-  if (!response.ok) throw new ApiError("lap-chart", response.status, response.statusText);
-  return response.json();
-}
+  api<LapChart>(`/api/v1/sessions/${sessionId}/lap-chart`, sessionOpts(opts, 300));
 
 export type PitStop = {
   carNumber: string;
@@ -926,10 +955,7 @@ export type PitStop = {
 };
 
 export const getPitStops = (sessionId: number, opts: FetchOpts = {}) =>
-  api<PitStop[]>(`/api/v1/sessions/${sessionId}/pit-stops`, {
-    ...opts,
-    revalidate: opts.revalidate ?? 300,
-  });
+  api<PitStop[]>(`/api/v1/sessions/${sessionId}/pit-stops`, sessionOpts(opts, 300));
 
 export type SessionWeather = {
   airTempC: number | null;
@@ -940,10 +966,7 @@ export type SessionWeather = {
 };
 
 export const getSessionWeather = (sessionId: number, opts: FetchOpts = {}) =>
-  api<SessionWeather>(`/api/v1/sessions/${sessionId}/weather`, {
-    ...opts,
-    revalidate: opts.revalidate ?? 600,
-  });
+  api<SessionWeather>(`/api/v1/sessions/${sessionId}/weather`, sessionOpts(opts, 600));
 
 // Race-aware pages pass 60/3600/86400 explicitly. Five minutes remains a
 // conservative fallback for standalone consumers without a season schedule.
@@ -957,7 +980,7 @@ export const getDriverStandings = (
       `/api/v1/standings/drivers${raceClass ? `?raceClass=${raceClass}` : ""}`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getDriverProgression = (
@@ -971,7 +994,7 @@ export const getDriverProgression = (
       `/api/v1/standings/drivers/progression?raceClass=${raceClass}&limit=${limit}`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getManufacturerProgression = (
@@ -985,7 +1008,7 @@ export const getManufacturerProgression = (
       `/api/v1/standings/manufacturers/progression?raceClass=${raceClass}&limit=${limit}`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getTeamProgression = (
@@ -999,7 +1022,7 @@ export const getTeamProgression = (
       `/api/v1/standings/teams/progression?raceClass=${raceClass}&limit=${limit}`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getRoundPodiums = (
@@ -1009,7 +1032,7 @@ export const getRoundPodiums = (
 ) =>
   api<RoundPodium[]>(
     withYear(`/api/v1/standings/podiums?raceClass=${raceClass}`, year),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getTeamStandings = (
@@ -1022,7 +1045,7 @@ export const getTeamStandings = (
       `/api/v1/standings/teams${raceClass ? `?raceClass=${raceClass}` : ""}`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 export const getManufacturerStandings = (
@@ -1037,7 +1060,7 @@ export const getManufacturerStandings = (
       }`,
       year,
     ),
-    { revalidate: opts.revalidate ?? 300 },
+    seasonOpts(year, opts),
   );
 
 // --- Derived helpers (mock-data parity) ---

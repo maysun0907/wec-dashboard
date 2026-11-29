@@ -155,6 +155,8 @@ export default async function LivePage() {
   let lastDoneResults: SessionResult[] = [];
   if (lastDone) {
     lastDoneResults = await getSessionResults(lastDone.id, {
+      eventId: next.id,
+      eventYear: detail.seasonYear ?? Number(next.dateStart.slice(0, 4)),
       revalidate: eventRevalidate,
       revision,
     });

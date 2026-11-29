@@ -1,6 +1,45 @@
-# Reliability review — 2026-11-21
+# Reliability review — 2026-11-30
 
-## Public rendering and race-week refresh
+## Cache and data publication
+
+- Separate shared reference data from results that change around race week.
+  A local production build returned daily caches for archive homes,
+  standings, rosters, race/session pages and rules. Recent results retained
+  the one-hour fallback; a simulated race week returned 60-second caches
+  for the current home, race, standings and simulator. Sitemap coverage
+  and its one-hour regeneration window are unchanged.
+- Stage event, season and catalog change markers with the data transaction
+  and notify the frontend after commit. Unchanged poll timestamps and
+  regenerated row IDs don't count as changes. The collector keeps pending
+  scopes on delivery failure and has a bounded retry cadence. Existing
+  time-based caches remain the fallback.
+- Simulated a late result and points correction against local snapshots.
+  Updated the affected race in two languages and the corresponding
+  season standings while an unrelated race, season and rules page remained
+  cache hits. An open race tab issued no page request on an unchanged
+  check and refreshed once to show a changed lap.
+- Driver, manufacturer and season comparisons and the championship
+  simulator use shared, cacheable page shells. Selection, empty state,
+  back/forward and query/hash sharing stay in the browser. Missing rows
+  come directly from Railway, with bounded concurrency and retry. Driver
+  comparison reads only the requested class, not career history. Lap
+  charts also read Railway directly and support 304 responses.
+- Fixed an anonymous HTML row at P17/31 in the 2026 Monza LMGT3
+  driver standings. The [official final classification](https://files.alkamelcloud.com/wec/results/15_2026/08_AUTODROMO%20NAZIONALE%20DI%20MONZA/689_FIA%20WEC/ZZ_Final%20Championship%20Points/04_2026_FIA_Endurance_Trophy_for_LMGT3_Drivers_After_Monza.pdf)
+  identifies Martin Berry; the race classification and completed-round
+  roster identify #61. The narrowly matched repair records its evidence
+  without changing race attendance or assigning unidentified points.
+  Rebuilt the full 2026 season from source on isolated PostgreSQL:
+  eight rounds, 112 driver, 18 team and eight manufacturer standings.
+- Verification: 219 backend tests; 193 frontend tests; 84 browser
+  scenarios across Chromium, Firefox, desktop and mobile WebKit.
+  Production build, ESLint, TypeScript, Ruff, Bandit and PostgreSQL 17
+  migrations/schema comparison passed. The local snapshot API sweep
+  made 100,353 requests with no unexpected 5xx. These checks are not
+  measurements of production CPU savings.
+
+## Earlier public rendering review — 2026-11-21
+
 
 - Read language and season from the URL, and generate reusable public HTML
   on demand. Root preference negotiation and compatibility redirects are

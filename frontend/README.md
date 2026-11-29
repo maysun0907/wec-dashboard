@@ -15,6 +15,7 @@ npm run dev   # http://localhost:3000
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL. Set the Railway URL in Vercel for prod. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | *(auto)* | Set by Vercel — used for `<meta>` canonical URL. |
+| `CACHE_REVALIDATION_SECRET` | *(disabled)* | Server-only secret shared with the Railway cron for targeted cache invalidation. |
 
 ## Scripts
 
@@ -83,15 +84,12 @@ curl https://wec-dashboard-production.up.railway.app/api/v1/cars?year=2026 \
 
 - **Server components by default.** Only add `"use client"` when you
   need state, hover, or browser APIs.
-- **API client is typed.** Add new endpoints to `lib/api.ts` with a
-  matching `type` and a `revalidate` hint scoped to data freshness:
-  - 60 s for race-weekend data that the cron updates hourly
-    (events, results, standings, podiums, progression),
-  - 300 s for derived per-session data (lap chart, pit stops,
-    weather, sectors),
-  - 600 s for semi-static rosters (drivers / teams / cars),
-  - 3600 s for static reference data (seasons, circuits, BoP,
-    all-time stats).
+- **API client is typed.** Use `lib/cache-policy.ts` for race-aware
+  fallback TTLs (one minute around race week, one hour between rounds
+  and during appeals, one day for older results). Use the matching
+  event or season cache tag for data that changes during collection.
+  Comparison selections use the History API, with on-demand reads of
+  missing rows from Railway.
 - **camelCase everywhere.** Backend serializes via Pydantic alias
   generator; never type a snake_case field on the frontend.
 - **Tailwind 4 + shadcn/ui.** Use `cn()` from `lib/utils.ts` for

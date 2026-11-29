@@ -88,6 +88,7 @@
     "allCars": "전체 차량"
   },
   "seasons": {
+    "roundPodiums": "라운드별 포디움",
     "addSeason": "시즌 추가",
     "compareSeasons": "시즌 비교",
     "sideBySide": "나란히 비교",

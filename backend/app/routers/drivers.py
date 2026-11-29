@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -121,6 +121,67 @@ def _driver_career(
     return out
 
 
+def _driver_results(db: Session, driver: models.Driver, season_id: int,
+                    cars_by_id: dict[int, models.Car]) -> list[schemas.DriverResultOut]:
+    attendance = dict(
+        db.query(models.CarDriver.car_id, models.CarDriver.rounds)
+        .filter(models.CarDriver.car_id.in_(cars_by_id), models.CarDriver.driver_id == driver.id,
+                models.CarDriver.season_id == season_id).all()
+    )
+    rows = (
+        db.query(models.SessionResult, models.Event)
+        .join(models.Session, models.SessionResult.session_id == models.Session.id)
+        .join(models.Event, models.Session.event_id == models.Event.id)
+        .filter(models.SessionResult.car_id.in_(cars_by_id),
+                models.Session.type == "RACE", models.Event.season_id == season_id,
+                completed_race_filter())
+        .order_by(models.Event.round)
+        .all()
+    )
+    rows = [(result, event) for result, event in rows
+            if driver_participated(driver.name, attendance[result.car_id], event.round, result.drivers)]
+    preload_class_positions(db, (result.session_id for result, _ in rows))
+    results = []
+    for result, event in rows:
+        class_position = class_position_for(
+            db, result.session_id, cars_by_id[result.car_id].race_class_id,
+            result.position if is_classified(result.status) else 0,
+        )
+        results.append(schemas.DriverResultOut(
+            event_id=event.id, round=event.round, event_name=event.name,
+            position=result.position, class_position=class_position,
+            points_awarded=points_for(event.name, class_position), laps=result.laps, gap=result.gap,
+        ))
+    return results
+
+
+@router.get("/{driver_id}/comparison", response_model=list[schemas.DriverResultOut])
+def driver_comparison(
+    driver_id: int = Path(ge=1, le=2_147_483_647),
+    year: int | None = YearParam,
+    race_class: str | None = Query(None, alias="raceClass", max_length=50),
+    db: Session = Depends(get_db),
+) -> list[schemas.DriverResultOut]:
+    """Race results for this season and class, without a career/profile query."""
+    driver = db.get(models.Driver, driver_id)
+    if driver is None:
+        raise HTTPException(status_code=404, detail="Driver not found")
+    season = resolve_season(db, year)
+    if season is None:
+        return []
+    cars = (
+        db.query(models.Car)
+        .join(models.CarDriver, models.Car.id == models.CarDriver.car_id)
+        .join(models.RaceClass, models.Car.race_class_id == models.RaceClass.id)
+        .filter(models.Car.season_id == season.id, models.CarDriver.season_id == season.id,
+                models.CarDriver.driver_id == driver_id)
+    )
+    if race_class is not None:
+        cars = cars.filter(models.RaceClass.name == race_class.upper())
+    by_id = {car.id: car for car in cars}
+    return _driver_results(db, driver, season.id, by_id) if by_id else []
+
+
 @router.get("/{driver_id}", response_model=schemas.DriverDetailOut)
 def get_driver(
     driver_id: int,
@@ -184,31 +245,6 @@ def get_driver(
         .all()
     )
 
-    attendance = {row.car_id: row.rounds for row in db.query(models.CarDriver).filter(
-        models.CarDriver.car_id.in_(cars_by_id), models.CarDriver.driver_id == driver_id,
-        models.CarDriver.season_id == season.id,
-    )}
-    # Only completed races actually entered by this driver belong in history.
-    result_rows = (
-        db.query(models.SessionResult, models.Event)
-        .join(models.Session, models.SessionResult.session_id == models.Session.id)
-        .join(models.Event, models.Session.event_id == models.Event.id)
-        .filter(models.SessionResult.car_id.in_(cars_by_id))
-        .filter(models.Session.type == "RACE")
-        .filter(models.Event.season_id == season.id)
-        .filter(completed_race_filter())
-        .order_by(models.Event.round)
-        .all()
-    )
-    result_rows = [(sr, ev) for sr, ev in result_rows
-                   if driver_participated(driver.name, attendance[sr.car_id], ev.round, sr.drivers)]
-    preload_class_positions(db, (sr.session_id for sr, _ev in result_rows))
-
-    def _cp(sr: models.SessionResult) -> int:
-        return class_position_for(
-            db, sr.session_id, cars_by_id[sr.car_id].race_class_id, sr.position if is_classified(sr.status) else 0
-        )
-
     standing = (
         db.query(models.StandingDriver)
         .filter(latest_snapshot_filter(models.StandingDriver))
@@ -235,19 +271,7 @@ def get_driver(
             )
             for cd, d in co_driver_rows
         ],
-        results=[
-            schemas.DriverResultOut(
-                event_id=ev.id,
-                round=ev.round,
-                event_name=ev.name,
-                position=sr.position,
-                class_position=_cp(sr),
-                points_awarded=points_for(ev.name, _cp(sr)),
-                laps=sr.laps,
-                gap=sr.gap,
-            )
-            for sr, ev in result_rows
-        ],
+        results=_driver_results(db, driver, season.id, cars_by_id),
         standing=(
             schemas.DriverStandingRef(
                 position=standing.position, points=standing.points

@@ -3,9 +3,9 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app import models
 from app.db import Base
@@ -263,77 +263,48 @@ def test_hot_loop_is_bounded_and_waits_for_session_starting_this_hour(
     assert clock.monotonic < 55 * 60
 
 
-def test_hot_refresh_commits_and_closes_owned_session(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("later_failure", [False, True])
+def test_hot_refresh_publishes_atomically(
+    monkeypatch: pytest.MonkeyPatch, later_failure: bool,
 ) -> None:
     snapshot = _snapshot(session_start=datetime(2026, 5, 7, 9, 0))
+    engine = create_engine("sqlite://")
 
-    class FakeDb:
-        commits = 0
-        rollbacks = 0
-        closes = 0
+    @event.listens_for(engine, "connect")
+    def configure(connection, _):
+        connection.isolation_level = None
 
-        def commit(self) -> None:
-            self.commits += 1
+    @event.listens_for(engine, "begin")
+    def begin(connection):
+        connection.exec_driver_sql("BEGIN")
 
-        def rollback(self) -> None:
-            self.rollbacks += 1
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(scheduled, "engine", engine)
+    monkeypatch.setattr(scheduled, "SessionLocal", sessionmaker(bind=engine))
 
-        def close(self) -> None:
-            self.closes += 1
+    def practice(db, *_args, **_kwargs):
+        db.add(models.Season(year=2026, championship_name="WEC"))
+        db.commit()  # Standalone timing helpers may commit before weather.
+        return 3
 
-    db = FakeDb()
-    monkeypatch.setattr(scheduled, "SessionLocal", lambda: db)
-    monkeypatch.setattr(alkamel, "ingest_practice_results", lambda *_a, **_kw: 3)
-    monkeypatch.setattr(alkamel, "enrich_session_weather", lambda *_a, **_kw: 1)
+    def weather(*_args, **_kwargs):
+        if later_failure:
+            raise RuntimeError("upstream parse failed")
+        return 1
 
-    summary = scheduled.refresh_active_sessions(
-        snapshot,
-        datetime(2026, 5, 7, 10, 0, tzinfo=UTC),
-    )
-
-    assert summary["practice_rows"] == 3
-    assert summary["weather_sessions"] == 1
-    assert db.commits == 1
-    assert db.rollbacks == 0
-    assert db.closes == 1
-
-
-def test_hot_refresh_rolls_back_and_closes_on_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    snapshot = _snapshot(session_start=datetime(2026, 5, 7, 9, 0))
-
-    class FakeDb:
-        commits = 0
-        rollbacks = 0
-        closes = 0
-
-        def commit(self) -> None:
-            self.commits += 1
-
-        def rollback(self) -> None:
-            self.rollbacks += 1
-
-        def close(self) -> None:
-            self.closes += 1
-
-    def fail(*_args, **_kwargs) -> int:
-        raise RuntimeError("upstream parse failed")
-
-    db = FakeDb()
-    monkeypatch.setattr(scheduled, "SessionLocal", lambda: db)
-    monkeypatch.setattr(alkamel, "ingest_practice_results", fail)
-
-    with pytest.raises(RuntimeError, match="upstream parse failed"):
-        scheduled.refresh_active_sessions(
-            snapshot,
-            datetime(2026, 5, 7, 10, 0, tzinfo=UTC),
-        )
-
-    assert db.commits == 0
-    assert db.rollbacks == 1
-    assert db.closes == 1
+    monkeypatch.setattr(alkamel, "ingest_practice_results", practice)
+    monkeypatch.setattr(alkamel, "enrich_session_weather", weather)
+    now = datetime(2026, 5, 7, 10, 0, tzinfo=UTC)
+    if later_failure:
+        with pytest.raises(RuntimeError, match="upstream parse failed"):
+            scheduled.refresh_active_sessions(snapshot, now)
+    else:
+        summary = scheduled.refresh_active_sessions(snapshot, now)
+        assert summary["practice_rows"] == 3
+        assert summary["weather_sessions"] == 1
+    with Session(engine) as db:
+        assert db.query(models.Season).count() == int(not later_failure)
+    engine.dispose()
 
 
 def test_clear_season_preserves_session_id_and_removes_rebuilt_children() -> None:

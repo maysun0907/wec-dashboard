@@ -6,17 +6,19 @@ import { getSessionWeather } from "@/lib/api";
  *  component — fetches at render time and serves nothing if the Al
  *  Kamel weather CSV hasn't been published yet. */
 export async function SessionWeatherBadge({
+  eventId,
   sessionId,
   revalidate,
   revision,
 }: {
+  eventId: number;
   sessionId: number;
   revalidate?: number;
   revision?: string | null;
 }) {
   let w;
   try {
-    w = await getSessionWeather(sessionId, { revalidate, revision });
+    w = await getSessionWeather(sessionId, { eventId, revalidate, revision });
   } catch {
     return null;
   }
