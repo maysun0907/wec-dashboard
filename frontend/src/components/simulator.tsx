@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Check, Link as LinkIcon } from "lucide-react";
 import { CalendarDate } from "@/components/calendar-date";
 import { driverInRound } from "@/lib/rounds";
+import { writeToolQuery } from "@/lib/tool-query";
 import {
   Card,
   CardContent,
@@ -419,8 +421,6 @@ function simulateTeams(
 // ---------- Component ----------
 
 type Props = {
-  initialPicksParam: string | null;
-  todayIso: string;
   events: Event[];
   drivers: DriverEntry[];
   teams: TeamEntry[];
@@ -430,8 +430,6 @@ type Props = {
 };
 
 export function ChampionshipSimulator({
-  initialPicksParam,
-  todayIso,
   events,
   drivers,
   teams,
@@ -439,6 +437,8 @@ export function ChampionshipSimulator({
   manufacturersByClass,
   teamsByClass,
 }: Props) {
+  const params = useSearchParams();
+  const todayIso = new Date().toISOString().slice(0, 10);
   const upcoming = useMemo(
     () =>
       events
@@ -447,21 +447,16 @@ export function ChampionshipSimulator({
     [events, todayIso],
   );
 
-  const [picks, setPicks] = useState<Picks>(
-    () => prunePicks(decodePicks(initialPicksParam) ?? EMPTY_PICKS, upcoming, teams),
+  const picksParam = params.get("p");
+  const picks = useMemo(
+    () => prunePicks(decodePicks(picksParam) ?? EMPTY_PICKS, upcoming, teams),
+    [picksParam, upcoming, teams],
   );
   const [copied, setCopied] = useState(false);
 
-  // Push picks back into the URL — replaceState so we don't pollute history
-  // and so the route doesn't re-render. The page provides the initial query
-  // value, keeping the server and first client render identical.
-  useEffect(() => {
-    const encoded = encodePicks(picks);
-    const url = new URL(window.location.href);
-    if (encoded) url.searchParams.set("p", encoded);
-    else url.searchParams.delete("p");
-    window.history.replaceState(null, "", url.toString());
-  }, [picks]);
+  function savePicks(next: Picks) {
+    writeToolQuery({ p: encodePicks(next) || null }, "replace");
+  }
 
   async function copyShareLink() {
     try {
@@ -489,18 +484,12 @@ export function ChampionshipSimulator({
     slot: PickSlot,
     carNumber: string,
   ) {
-    setPicks((prev) => {
-      const cur = prev[raceClass][eventId] ?? {};
-      const next = updateRoundPick(cur, slot, carNumber);
-      return {
-        ...prev,
-        [raceClass]: { ...prev[raceClass], [eventId]: next },
-      };
-    });
+    const next = updateRoundPick(picks[raceClass][eventId] ?? {}, slot, carNumber);
+    savePicks({ ...picks, [raceClass]: { ...picks[raceClass], [eventId]: next } });
   }
 
   function reset(raceClass: RaceClass) {
-    setPicks((prev) => ({ ...prev, [raceClass]: {} }));
+    savePicks({ ...picks, [raceClass]: {} });
   }
 
   const t = useTranslations("simulator");

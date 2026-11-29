@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Plus, X } from "lucide-react";
 import {
@@ -14,13 +13,11 @@ import {
 } from "@/components/ui/command";
 import { DriverPhoto } from "@/components/driver-photo";
 import {
-  RACE_CLASSES,
   raceClassLabel,
   type DriverEntry,
   type RaceClass,
 } from "@/lib/api";
-
-const MAX_DRIVERS = 5;
+import { MAX_ENTITIES, writeToolQuery } from "@/lib/tool-query";
 
 // Match progression-chart / form-compare-chart so the chip dot matches the
 // driver's chart line. Order must agree with those components.
@@ -35,7 +32,6 @@ const CHIP_COLORS = [
 type SelectedDriver = {
   id: number;
   name: string;
-  team: string | null;
   carNumber: string | null;
   photoUrl: string | null;
 };
@@ -43,14 +39,13 @@ type SelectedDriver = {
 type Props = {
   selected: SelectedDriver[];
   catalog: DriverEntry[];
+  available: RaceClass[];
   raceClass: RaceClass;
 };
 
-export function DriverComparePicker({ selected, catalog, raceClass }: Props) {
+export function DriverComparePicker({ selected, catalog, available, raceClass }: Props) {
   const t = useTranslations("drivers");
   const common = useTranslations("common");
-  const router = useRouter();
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   const selectedIds = useMemo(
@@ -61,24 +56,20 @@ export function DriverComparePicker({ selected, catalog, raceClass }: Props) {
   // Add-dialog should only show drivers from the same class who aren't
   // already chosen. Keeping the comparison single-class avoids mixing
   // Hypercar's 38pt scoring with LMGT3's 25pt scoring on the same chart.
-  const candidates = useMemo(
-    () =>
-      catalog
-        .filter((d) => d.raceClass === raceClass && !selectedIds.has(d.id))
-        .filter((d, i, rows) => rows.findIndex((row) => row.id === d.id) === i)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [catalog, raceClass, selectedIds],
-  );
+  const candidates = useMemo(() => {
+    const byId = new Map<number, DriverEntry>();
+    for (const entry of catalog) {
+      if (entry.raceClass === raceClass && !selectedIds.has(entry.id)) byId.set(entry.id, entry);
+    }
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalog, raceClass, selectedIds]);
 
   function pushIds(ids: number[]) {
-    const params = new URLSearchParams();
-    params.set("ids", ids.join(","));
-    params.set("class", raceClass);
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    writeToolQuery({ ids: ids.join(","), class: raceClass });
   }
 
   function add(id: number) {
-    if (selected.length >= MAX_DRIVERS) return;
+    if (selected.length >= MAX_ENTITIES) return;
     setOpen(false);
     pushIds([...selected.map((d) => d.id), id]);
   }
@@ -90,22 +81,19 @@ export function DriverComparePicker({ selected, catalog, raceClass }: Props) {
   function switchClass(next: RaceClass) {
     // Switching class clears the picks — names line up to drivers of the
     // current class.
-    const params = new URLSearchParams();
-    params.set("class", next);
-    router.push(`${pathname}?${params.toString()}`, { scroll: false });
+    writeToolQuery({ class: next, ids: null });
   }
 
-  const atMax = selected.length >= MAX_DRIVERS;
+  const atMax = selected.length >= MAX_ENTITIES;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="mr-2 inline-flex rounded-md border border-border bg-secondary/40 p-0.5 text-xs">
-        {RACE_CLASSES.filter((c) =>
-          catalog.some((d) => d.raceClass === c),
-        ).map((c) => (
+        {available.map((c) => (
           <button
             key={c}
             type="button"
+            aria-pressed={c === raceClass}
             onClick={() => c !== raceClass && switchClass(c)}
             className={
               "rounded px-2.5 py-1 font-medium transition-colors " +
@@ -154,7 +142,7 @@ export function DriverComparePicker({ selected, catalog, raceClass }: Props) {
       >
         <Plus className="size-3.5" />
         {t("addDriver")}
-        {atMax && <span className="text-xs">{t("maxDrivers", { n: MAX_DRIVERS })}</span>}
+        {atMax && <span className="text-xs">{t("maxDrivers", { n: MAX_ENTITIES })}</span>}
       </button>
 
       <CommandDialog

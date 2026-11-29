@@ -1,0 +1,5 @@
+export const seasonCacheTag = (year?: number | null) => `wec:season:${year ?? "latest"}`;
+export const catalogCacheTag = (year?: number | null) => `wec:catalog:${year ?? "latest"}`;
+export const eventCacheTag = (id: number) => `wec:event:${id}`;
+export const SEASONS_CACHE_TAG = "wec:seasons";
+export const CAREER_CACHE_TAG = "wec:career";

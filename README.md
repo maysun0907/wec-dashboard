@@ -67,8 +67,10 @@ LMP2 / LMGTE Pro / LMGTE Am).
 - **`frontend/`** — Next.js 16 (App Router), Tailwind v4, shadcn/ui,
   Recharts, next-intl (nine locales). Public pages are generated on first
   visit, then reused by URL. Language and season come from the URL; only
-  entry points and compatibility redirects need Proxy. Query-driven
-  comparison and simulator responses do not share a page cache.
+  entry points and compatibility redirects need Proxy. Comparison and
+  simulator pages cache a common page per locale and season; only the
+  browser reads the shared-link selections. New comparison rows and lap
+  charts are fetched directly from Railway.
   Result data revalidates in 60 s around an active weekend, 1 hr between
   rounds and during the correction window, and 24 hr for older archives.
 - **`backend/`** — FastAPI 0.115, SQLAlchemy 2, Alembic, Postgres on
@@ -163,6 +165,13 @@ wec-dashboard/
   source read, or when no successful checkpoint exists. Race-week/live pulls
   and daily archive checks do not use this skip gate. Explicit one-shot CLI
   ingestion also bypasses it for repairs.
+- **Cache refresh**: set a shared random `CACHE_REVALIDATION_SECRET` in
+  Vercel Production and `wec-cron`, and set
+  `CACHE_REVALIDATION_URL=https://www.wecdash.com/api/revalidate` on the
+  cron. The collector queues changed event/season scopes with the data
+  transaction. It notifies Vercel after commit and retries failures on
+  later runs. Without those variables, the site uses its regular cache
+  durations and collection is unaffected.
 
 ## License
 

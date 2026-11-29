@@ -37,7 +37,7 @@ export default async function Image({ params }: { params: Promise<Params> }) {
   const race = event.sessions?.find((s) => s.type?.toUpperCase() === "RACE");
   if (race) {
     const results = await loadOgResource(() =>
-      getSessionResults(race.id, { revalidate }),
+      getSessionResults(race.id, { eventId: event.id, eventYear: event.seasonYear, revalidate }),
     );
     if (results) {
       const set = new Set<RaceClass>();

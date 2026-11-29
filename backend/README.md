@@ -49,6 +49,10 @@ results, weather, pit stops and lap charts independently of visitor requests.
 | `GET /api/v1/sessions/{id}/weather` | Median temps, humidity, wind, rain flag |
 | `GET /api/v1/sessions/{id}/results` | Race classification, plus V-max for races and Q sector triples for qualifying |
 
+The lap chart supports conditional requests with `ETag`. The driver
+comparison endpoint (`GET /api/v1/drivers/{id}/comparison?year=…&raceClass=…`)
+returns only the selected class's race results, without loading career history.
+
 ## Seed mock data (dev only)
 
 `ALLOW_LOCAL_SEED=delete-local-data python -m app.seed` wipes a local development DB and re-inserts the 2026 Hypercar +

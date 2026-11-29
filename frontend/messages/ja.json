@@ -215,6 +215,7 @@
     "lmp1TeamsNote": "プライベータートロフィーのみ。ワークスはマニュファクチャラーカップに参戦。"
   },
   "seasons": {
+    "roundPodiums": "各ラウンドの表彰台",
     "compareSeasons": "シーズン比較",
     "addSeason": "シーズンを追加",
     "sideBySide": "並べて比較",

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from contextlib import contextmanager
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Request, Response
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -271,8 +271,34 @@ def test_missing_lap_chart_does_not_fetch_or_write(db, monkeypatch):
     monkeypatch.setattr(alkamel, "resolve_event_params", lambda *_: pytest.fail("network lookup"))
     monkeypatch.setattr(db, "commit", lambda: pytest.fail("GET committed"))
     with pytest.raises(HTTPException) as exc:
-        session_lap_chart(race.id, db)
+        session_lap_chart(race.id, Request({"type": "http", "headers": []}), Response(), db)
     assert exc.value.status_code == 404
+
+
+def test_lap_chart_validator_changes_with_corrected_data(db):
+    fixture_rows(db)
+    race = db.query(models.Session).first()
+    race.lap_chart_json = '{"cars":[],"total_laps":12}'
+    response = Response()
+    request = Request({"type": "http", "headers": []})
+    assert session_lap_chart(race.id, request, response, db).total_laps == 12
+    token = response.headers["etag"]
+    request = Request({"type": "http", "headers": [(b"if-none-match", token.encode())]})
+    assert session_lap_chart(race.id, request, Response(), db).status_code == 304
+    race.lap_chart_json = '{"cars":[],"total_laps":13}'
+    response = Response()
+    assert session_lap_chart(race.id, request, response, db).total_laps == 13
+    assert response.headers["etag"] != token
+
+
+def test_driver_comparison_uses_attended_races_without_loading_career(db, monkeypatch):
+    from app.routers import drivers as router
+
+    season, _, rc, drivers = fixture_rows(db)
+    monkeypatch.setattr(router, "_driver_career", lambda *_: pytest.fail("Fetched career history"))
+    results = router.driver_comparison(drivers[1].id, season.year, rc.name, db)
+    assert [(row.round, row.class_position) for row in results] == [(2, 1)]
+    assert router.driver_comparison(drivers[1].id, season.year, "LMGT3", db) == []
 
 
 def test_full_ingest_rolls_back_even_after_helper_commit(db, monkeypatch):

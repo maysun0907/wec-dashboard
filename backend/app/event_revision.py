@@ -19,7 +19,8 @@ def event_revision(db: Session, event_id: int) -> str | None:
         select(models.Event.id, models.Event.name, models.Event.round,
                models.Event.date_start, models.Event.date_end, models.Event.format,
                models.Event.poster_url, models.Circuit.id, models.Circuit.name,
-               models.Circuit.country)
+               models.Circuit.country, models.Circuit.length_km,
+               models.Circuit.lap_record, models.Circuit.layout_image)
         .join(models.Circuit, models.Event.circuit_id == models.Circuit.id)
         .where(models.Event.id == event_id)
     ).first()

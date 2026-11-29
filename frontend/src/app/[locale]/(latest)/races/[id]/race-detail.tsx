@@ -47,7 +47,7 @@ import {
   buildSiteUrl,
   eventSchema,
 } from "@/lib/json-ld";
-import { eventDataRevalidateSeconds } from "@/lib/cache-policy";
+import { eventDataRevalidateSeconds, OFF_WEEK_REVALIDATE_SECONDS } from "@/lib/cache-policy";
 import { pageMetadataUrls } from "@/lib/page-metadata";
 import { ogImagePath } from "@/lib/og-image-path";
 import { parsePublicId } from "@/lib/public-routing";
@@ -153,18 +153,19 @@ export async function RaceDetail({ id, sessionType }: { id: string; sessionType?
   const now = new Date();
   const status = eventStatus(event, now);
   const sessions = sanitizeSessionSchedule(event, event.sessions);
+  const sessionRevalidate = eventDataRevalidateSeconds(event, now);
   if (sessionType && !sessions.some((session) => session.type === sessionType)) notFound();
 
   // "Other rounds this season" — pull the season's full schedule and
   // surface up to 4 chronologically nearby rounds. Best-effort; render
   // nothing on failure so the rest of the page stays up.
-  const seasonYear = event.dateStart
-    ? new Date(event.dateStart).getUTCFullYear()
-    : null;
+  const seasonYear = event.seasonYear ?? Number(event.dateStart.slice(0, 4));
   let nearbyRounds: { id: number; round: number; name: string; circuit: { country: string; name: string } }[] =
     [];
   try {
-    const seasonEvents = (await getEvents(seasonYear)).map((e) =>
+    const seasonEvents = (await getEvents(seasonYear, {
+      revalidate: Math.max(OFF_WEEK_REVALIDATE_SECONDS, sessionRevalidate),
+    })).map((e) =>
       localizeEvent(e, localeForName),
     );
     const sorted = seasonEvents
@@ -178,12 +179,13 @@ export async function RaceDetail({ id, sessionType }: { id: string; sessionType?
   // Resolve one session before loading results. Session tabs update the URL,
   // so a navigation fetches only that session instead of fanning out across
   // the entire race weekend during SSR or crawler renders.
-  const sessionRevalidate = eventDataRevalidateSeconds(event, now);
   const selected = await loadSelectedRaceSession(
     sessions,
     sessionType,
     (sessionId) =>
-      getSessionResults(sessionId, { revalidate: sessionRevalidate, revision }),
+      getSessionResults(sessionId, {
+        eventId: event.id, eventYear: seasonYear, revalidate: sessionRevalidate, revision,
+      }),
     now,
   );
   const nextStart = sessionType ? undefined : sessions
@@ -297,6 +299,8 @@ export async function RaceDetail({ id, sessionType }: { id: string; sessionType?
         >
           {selectedResults.length > 0 ? (
             <SelectedSessionResults
+              eventId={event.id}
+              eventYear={seasonYear}
               session={selectedSession}
               rows={selectedResults}
               revalidate={sessionRevalidate}
@@ -371,11 +375,15 @@ function StatusBadge({ status, label }: { status: EventStatus; label: string }) 
 }
 
 function SelectedSessionResults({
+  eventId,
+  eventYear,
   session,
   rows,
   revalidate,
   revision,
 }: {
+  eventId: number;
+  eventYear: number;
   session: { id: number; type: string; resultStatus?: string | null; resultSourceUrl?: string | null; resultsUpdatedAt?: string | null };
   rows: SessionResult[];
   revalidate: number;
@@ -394,6 +402,7 @@ function SelectedSessionResults({
     <>
       <div className="flex justify-end">
         <SessionWeatherBadge
+          eventId={eventId}
           sessionId={session.id}
           revalidate={revalidate}
           revision={revision}
@@ -419,10 +428,9 @@ function SelectedSessionResults({
           <ResultsCard label={label} type={session.type} rows={rows} />
           <RaceLapChartLazy
             sessionId={session.id}
-            revalidate={revalidate}
             revision={revision}
           />
-          <PitStopsCard sessionId={session.id} revalidate={revalidate} revision={revision} />
+          <PitStopsCard eventId={eventId} eventYear={eventYear} sessionId={session.id} revalidate={revalidate} revision={revision} />
         </>
       ) : isPractice && rows.length <= 3 ? (
         <PracticeFastestCard label={label} rows={rows} />

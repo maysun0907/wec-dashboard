@@ -215,6 +215,7 @@
     "lmp1TeamsNote": "仅私人车队奖杯；厂队参加制造商杯。"
   },
   "seasons": {
+    "roundPodiums": "各站领奖台",
     "compareSeasons": "赛季对比",
     "addSeason": "添加赛季",
     "sideBySide": "并排对比",

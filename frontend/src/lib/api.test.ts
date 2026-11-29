@@ -15,6 +15,7 @@ import {
   getManufacturer,
   getNextEvent,
   getPitStops,
+  getRaceEventSnapshot,
   getSessionResults,
   getSessionWeather,
   getSitemapSnapshot,
@@ -261,16 +262,17 @@ describe("API cache overrides", () => {
     const fetchMock = vi.fn(
       async (input: string | URL | Request, _init?: NextFetchInit) => {
         void _init;
+        const event = ev(1, "2026-07-12", "2026-07-12");
         const body = /\/api\/v1\/events(?:\?year=\d+)?$/.test(String(input))
-          ? [ev(1, "2026-07-12", "2026-07-12")]
-          : {};
+          ? [event]
+          : { ...event, sessions: [] };
         return new Response(JSON.stringify(body), { status: 200 });
       },
     );
     vi.stubGlobal("fetch", fetchMock);
 
     await getDriver(7, 2026);
-    await getEvent(1);
+    await getRaceEventSnapshot(1);
     await getCircuit(9);
     await getAllTimeStats();
 
@@ -279,7 +281,8 @@ describe("API cache overrides", () => {
     ).toEqual([
       3_600,
       60,
-      3_600,
+      86_400,
+      60,
       60,
       3_600,
       60,
@@ -288,25 +291,24 @@ describe("API cache overrides", () => {
     ]);
   });
 
-  it("keeps event IDs outside the current season on the archive cache", async () => {
+  it("reads an old event without consulting the latest season schedule", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     const fetchMock = vi.fn(
       async (input: string | URL | Request, _init?: NextFetchInit) => {
         void _init;
-        const body = String(input).endsWith("/api/v1/events")
-          ? [ev(1, "2026-07-12", "2026-07-12")]
-          : {};
+        const body = { ...ev(999, "2024-07-12", "2024-07-12"), sessions: [] };
         return new Response(JSON.stringify(body), { status: 200 });
       },
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await getEvent(999);
+    await getRaceEventSnapshot(999);
 
     expect(
       fetchMock.mock.calls.map(([, init]) => init?.next?.revalidate),
-    ).toEqual([3_600, 86_400]);
+    ).toEqual([86_400]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/events\/999$/);
   });
 });
 

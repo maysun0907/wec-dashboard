@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from hashlib import sha256
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas
@@ -53,7 +55,7 @@ def list_events(
 def get_event(event_id: int, db: Session = Depends(get_db)) -> schemas.EventDetailOut:
     event = (
         db.query(models.Event)
-        .options(joinedload(models.Event.circuit))
+        .options(joinedload(models.Event.circuit), joinedload(models.Event.season))
         .filter(models.Event.id == event_id)
         .first()
     )
@@ -68,6 +70,7 @@ def get_event(event_id: int, db: Session = Depends(get_db)) -> schemas.EventDeta
     sessions.sort(key=lambda s: _SESSION_ORDER.get(s.type, 99))
     return schemas.EventDetailOut(
         id=event.id,
+        season_year=event.season.year,
         round=event.round,
         name=event.name,
         date_start=event.date_start,
@@ -248,8 +251,8 @@ def session_weather(
     response_model=schemas.LapChart,
 )
 def session_lap_chart(
-    session_id: int, db: Session = Depends(get_db)
-) -> schemas.LapChart:
+    session_id: int, request: Request, response: Response, db: Session = Depends(get_db),
+) -> schemas.LapChart | Response:
     """Per-lap position trajectories for a race session. Reads from
     `Session.lap_chart_json` (computed at ingest from Al Kamel's
     analysis CSV). Unpublished charts return 404 without external I/O or
@@ -263,6 +266,14 @@ def session_lap_chart(
         )
 
     if session.lap_chart_json:
+        # Let browsers reuse the payload directly from Railway without a
+        # second Vercel function or a stale daily copy of an amended chart.
+        etag = f'W/"{sha256(session.lap_chart_json.encode()).hexdigest()}"'
+        headers = {"ETag": etag, "Cache-Control": "public, max-age=0, must-revalidate"}
+        validators = request.headers.get("if-none-match", "").split(",")
+        if any(value.strip().removeprefix("W/") in (etag.removeprefix("W/"), "*") for value in validators):
+            return Response(status_code=304, headers=headers)
+        response.headers.update(headers)
         return schemas.LapChart.model_validate_json(session.lap_chart_json)
 
     raise HTTPException(status_code=404, detail="No timing data available")
