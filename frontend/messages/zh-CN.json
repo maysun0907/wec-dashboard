@@ -60,8 +60,8 @@
     "seasonRecap": "{year}赛季回顾",
     "seasonRecapTitle": "{year} FIA世界耐力锦标赛",
     "roundsCompleted": "已完成{rounds}站。",
-    "driversChampHypercar": "车手冠军（Hypercar）",
-    "manufacturersChampHypercar": "制造商冠军（Hypercar）",
+    "driversChampClass": "车手冠军（{cls}）",
+    "manufacturersChampClass": "制造商冠军（{cls}）",
     "p1Points": "P1 · {points}分",
     "notRecorded": "暂无记录"
   },

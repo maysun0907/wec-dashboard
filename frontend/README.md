@@ -14,7 +14,7 @@ npm run dev   # http://localhost:3000
 | Var | Default | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL. Set the Railway URL in Vercel for prod. |
-| `VERCEL_PROJECT_PRODUCTION_URL` | *(auto)* | Set by Vercel — used for `<meta>` canonical URL. |
+| `NEXT_PUBLIC_SITE_URL` | `https://www.wecdash.com` in production | Optional override for canonicals, sitemap, robots and structured data. |
 | `CACHE_REVALIDATION_SECRET` | *(disabled)* | Server-only secret shared with the Railway cron for targeted cache invalidation. |
 
 ## Scripts
@@ -39,40 +39,35 @@ frontend/
 │   └── *.svg
 ├── src/
 │   ├── app/
-│   │   ├── (dashboard)/     # All routed pages share the dashboard layout
-│   │   │   ├── page.tsx               # Home — recap when past, schedule when live
-│   │   │   ├── races/[id]/            # Race detail (Q sectors, V-max, weather)
-│   │   │   ├── live/
-│   │   │   ├── standings/
-│   │   │   ├── drivers/
-│   │   │   ├── teams/
-│   │   │   ├── cars/[slug]/page.tsx   # Car-model detail (specs, stats, teams)
-│   │   │   ├── rules/
-│   │   │   ├── circuits/
-│   │   │   ├── stats/
+│   │   ├── (dashboard)/     # Compatibility share-image routes
+│   │   ├── [locale]/
+│   │   │   ├── [year]/     # Season home, standings, rosters and cars
+│   │   │   ├── (latest)/   # Race and entity details, live, rules and stats
 │   │   │   └── error.tsx              # In-tree error boundary
 │   │   └── global-error.tsx           # Root crash fallback
 │   ├── components/          # Shared UI + feature cards
 │   └── lib/
 │       ├── api.ts           # Typed API client + helpers
-│       ├── car-image.ts     # Server-only fs lookup for /public/cars
-│       ├── circuit-image.ts # Server-only fs lookup for /public/circuits
-│       ├── driver-image.ts  # Server-only fs lookup for /public/drivers
-│       └── season.ts        # Cookie-backed season selector
+│       ├── car-image.ts     # Lookup in build-time public image index
+│       ├── circuit-image.ts # Circuit layout selection
+│       ├── driver-image.ts  # Optional local driver portrait
+│       └── season.ts        # Validate season keys from the public URL
 └── vitest.config.ts
 ```
 
 ## Adding a car / circuit / driver image
 
-All three follow the same "drop the file, no code" pattern. The
-matching `lib/*-image.ts` does an `fs.existsSync` server-side at
-render time.
+All three use named files in the public image index; no page code changes are needed.
 
 | Folder | Filename convention | Source |
 | --- | --- | --- |
 | `public/cars/{slug}.{webp,png,jpg}` | model slug from `/api/v1/cars` | press kits, see `backend/app/data/car_image_sources.md` |
 | `public/circuits/{iso3}.svg` | lowercase ISO-3 country code | Wikimedia Commons (CC-BY-SA), one circuit per country in WEC |
 | `public/drivers/{driver_id}.{jpg,webp,png}` | numeric id from `/api/v1/drivers` | only needed when the Wikipedia thumbnail is missing or low quality |
+
+Next indexes these public filenames when starting development or building.
+Restart the dev server after adding an override; deployed renders don't
+access the filesystem to resolve missing photos.
 
 Slug lookup:
 ```sh
@@ -90,6 +85,10 @@ curl https://wec-dashboard-production.up.railway.app/api/v1/cars?year=2026 \
   event or season cache tag for data that changes during collection.
   Comparison selections use the History API, with on-demand reads of
   missing rows from Railway.
+- Wrapped-season summaries are shared across locales using the URL's season
+  key; translate event names only for display. Discovery reads one ID/slug
+  inventory from `/api/v1/seasons/sitemap`, with its own notification tag and
+  daily fallback. Race results and standings keep their own freshness windows.
 - **camelCase everywhere.** Backend serializes via Pydantic alias
   generator; never type a snake_case field on the frontend.
 - **Tailwind 4 + shadcn/ui.** Use `cn()` from `lib/utils.ts` for
@@ -105,12 +104,11 @@ Vitest, one file per testable module:
 
 ```sh
 npm test
-# ✓ src/lib/api.test.ts (12 tests)
 ```
 
-Server-only modules (`car-image.ts`, anything calling `node:fs`) are
-skipped — keep tests on pure helpers like `eventStatus`,
-`describeRounds`, etc.
+Image tests cover extension priority, remote fallbacks and lookups without
+render-time filesystem calls. Playwright checks public pages against a
+local API and database.
 
 ## Notes on Next 16
 

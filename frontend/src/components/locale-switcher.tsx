@@ -20,6 +20,7 @@ export function LocaleSwitcher() {
     <label className="relative inline-flex h-8 shrink-0 items-center gap-1 rounded-sm border border-border bg-secondary/40 pl-2">
       <Globe size={13} aria-hidden="true" className="text-muted-foreground" />
       <select
+        data-locale-switcher
         aria-label={t("language")}
         value={current}
         disabled={pending}

@@ -54,7 +54,9 @@ _CAR_NUMBER_RE = re.compile(r"^\d{1,10}$")
 
 
 def url_for_year(year: int) -> str:
-    return f"https://en.wikipedia.org/wiki/{year}_FIA_World_Endurance_Championship"
+    # Our archive keys use the championship's ending year.
+    edition = {2019: "2018–19", 2020: "2019–20"}.get(year, str(year))
+    return f"https://en.wikipedia.org/wiki/{edition}_FIA_World_Endurance_Championship"
 
 
 def current_utc_year(now: datetime | None = None) -> int:
@@ -1780,7 +1782,7 @@ def _find_standings_tables_for(
     'LMP1 Trophy', 'World Cup for ...') so name-matching needs to be loose.
 
     `kind` is one of 'drivers', 'manufacturers', 'teams'. `top_class` is the
-    top-tier class for this season (e.g. 'LMP1' pre-2017, 'HYPERCAR' from
+    top-tier class for this season (e.g. 'LMP1' before 2021, 'HYPERCAR' from
     2021 on) — used as a fallback when a heading is just 'World Endurance
     Drivers' Championship' with no class keyword."""
     out: dict[str, Tag] = {}
@@ -1791,26 +1793,35 @@ def _find_standings_tables_for(
         text = h.get_text(" ", strip=True).lower()
         if kind not in text:
             continue
-        matched = False
-        for cls, keywords in _CLASS_HEADING_KEYWORDS.items():
-            if cls in out:
-                continue
-            if any(k in text for k in keywords):
-                out[cls] = table
-                matched = True
-                break
+        first_row = table.find("tr")
+        if first_row is None:
+            continue
+        columns = {_clean(cell.get_text(" ", strip=True))
+                   for cell in first_row.find_all(["th", "td"], recursive=False)}
+        column = {"drivers": "Driver", "teams": "Team", "manufacturers": "Manufacturer"}[kind]
+        if column not in columns or (kind == "teams" and "Driver" in columns):
+            continue
+        if "pro/am" in text or (kind == "drivers" and "private" in text):
+            continue  # subclass trophies are not the overall championship
+        cls = next((cls for cls, keywords in _CLASS_HEADING_KEYWORDS.items()
+                    if any(k in text for k in keywords)), None)
+        if cls is None and re.search(r"\b(?:lm)?gte?\b", text):
+            # A GT world title can include both Pro and Am crews. It is
+            # neither a prototype title nor an individual on-track class.
+            cls = "GTE"
         # 2012–2016 used "World Endurance Drivers' / Manufacturers' Championship"
         # (or just "Drivers' World Championship" in 2012) with no class keyword
         # to mean the top class. Recognize either pattern as a fallback to
         # the season's top class.
         if (
-            not matched
+            cls is None
             and top_class is not None
-            and top_class not in out
             and "championship" in text
             and ("world endurance" in text or "world champion" in text)
         ):
-            out[top_class] = table
+            cls = top_class
+        if cls is not None:
+            out.setdefault(cls, table)
     return out
 
 
@@ -1833,6 +1844,8 @@ def _ingest_standings(
         soup, "manufacturers", top_class
     )
     team_tables = _find_standings_tables_for(soup, "teams", top_class)
+    if "GTE" in driver_tables or "GTE" in manufacturer_tables:
+        race_class_ids = {**race_class_ids, "GTE": get_or_create_race_class(db, "GTE").id}
 
     # Once a round has finished, silently accepting a source-page layout
     # change would commit an empty championship table after `_clear_season`.

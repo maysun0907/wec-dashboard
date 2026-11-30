@@ -17,6 +17,10 @@ afterEach(() => {
 });
 
 describe("public cache notification", () => {
+  it("expires only discovery for a URL-set notification", async () => {
+    expect((await notify('{"scopes":["sitemap","sitemap"]}')).status).toBe(204);
+    expect(vi.mocked(revalidateTag).mock.calls).toEqual([["wec:sitemap", { expire: 0 }]]);
+  });
   it("expires affected event and season data without touching the current season", async () => {
     const response = await notify(JSON.stringify({
       scopes: ["event:12", "season:2024", "event:12"], latestYear: 2026,

@@ -172,9 +172,7 @@ def _event_html(season: str, event: str) -> str:
 
 
 def _season_param_for_year(year: int) -> str | None:
-    """Pull the season selector from the home page and find the option
-    whose label matches `year` (or whose label contains it for the
-    2018-2019 / 2019-2020 split-calendar seasons)."""
+    """Our season key is the ending year, not either year of a split season."""
     try:
         html = _fetch(f"{BASE}/")
     except httpx.HTTPError:
@@ -185,18 +183,13 @@ def _season_param_for_year(year: int) -> str | None:
         if not _is_cloud_portal(html):
             raise ValueError("Al Kamel season selector missing")
         entries = _cloud_seasons()
-        exact = next((row["id"] for row in entries if row.get("name") == str(year)), None)
-        return exact or next((row["id"] for row in entries if str(year) in row.get("name", "")), None)
-    needle = str(year)
-    best: str | None = None
-    for opt in sel.find_all("option"):
-        label = opt.get_text(strip=True)
-        value = opt.get("value") or opt.get("Value") or ""
-        if label == needle:
-            return value
-        if needle in label and best is None:
-            best = value
-    return best
+        options = [(row.get("name", ""), row["id"]) for row in entries]
+    else:
+        options = [(opt.get_text(strip=True), opt.get("value") or opt.get("Value"))
+                   for opt in sel.find_all("option")]
+    split = re.compile(rf"{year - 1}\s*[-/–—]\s*(?:{year}|{year % 100:02d})")
+    return (next((v for label, v in options if label == str(year) and v), None)
+            or next((v for label, v in options if split.fullmatch(label.strip()) and v), None))
 
 
 def _event_options_for_season(season_param: str) -> list[tuple[int, str]]:

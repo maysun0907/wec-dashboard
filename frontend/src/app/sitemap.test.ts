@@ -7,80 +7,11 @@ vi.mock("@/lib/api", () => ({
   getSitemapSnapshot: vi.fn(),
 }));
 
-const event = {
-  id: 101,
-  round: 1,
-  name: "Test Race",
-  dateStart: "2026-03-01",
-  dateEnd: "2026-03-02",
-  format: null,
-  posterUrl: null,
-  circuit: {
-    id: 1,
-    name: "Test Circuit",
-    country: "KOR",
-    lengthKm: 5,
-    lapRecord: null,
-    layoutImage: null,
-  },
-};
-
-const carModel = {
-  id: 401,
-  slug: "test-car",
-  name: "Test Car",
-  raceClass: "HYPERCAR" as const,
-  manufacturer: null,
-  manufacturerLogoUrl: null,
-  imageUrl: null,
-  entries: 1,
-};
-
 function sitemapSnapshot(): SitemapSnapshot {
   return {
-    seasons: [
-      { id: 1, year: 2025, championshipName: "WEC" },
-      { id: 2, year: 2026, championshipName: "WEC" },
-    ],
-    yearResources: [
-      { year: 2026, events: [event], carModels: [carModel] },
-      { year: 2025, events: [event], carModels: [carModel] },
-    ],
-    drivers: [
-      {
-        id: 201,
-        name: "Test Driver",
-        nationality: null,
-        carNumber: "1",
-        team: "Test Team",
-        manufacturerLogoUrl: null,
-        photoUrl: null,
-        raceClass: "HYPERCAR" as const,
-      },
-    ],
-    teams: [
-      {
-        id: 301,
-        name: "Test Team",
-        carNumber: "1",
-        raceClass: "HYPERCAR" as const,
-        model: null,
-        carModelSlug: null,
-        manufacturer: null,
-        manufacturerLogoUrl: null,
-      },
-    ],
-    circuits: [event.circuit],
-    manufacturers: [
-      {
-        position: 1,
-        manufacturerId: 601,
-        manufacturerName: "Test Manufacturer",
-        manufacturerLogoUrl: null,
-        raceClass: "HYPERCAR" as const,
-        points: 10,
-      },
-    ],
+    seasons: [{ year: 2025, events: [101], cars: ["test-car"] },
+      { year: 2026, events: [101], cars: ["test-car"] }],
+    drivers: [201], teams: [301], circuits: [1], manufacturers: [601],
   };
 }
 
@@ -127,7 +58,7 @@ describe("sitemap", () => {
 
   it("deduplicates repeated event and entity URLs", async () => {
     const snapshot = sitemapSnapshot();
-    snapshot.yearResources[0]!.events = [event, event];
+    snapshot.seasons[0]!.events = [101, 101];
     snapshot.drivers.push(snapshot.drivers[0]!);
     vi.mocked(getSitemapSnapshot).mockResolvedValue(snapshot);
     const entries = await sitemap();
@@ -167,28 +98,14 @@ describe("sitemap", () => {
     ).toBeUndefined();
   });
 
-  it("omits an event last-modified value when source dates are invalid", async () => {
-    const snapshot = sitemapSnapshot();
-    snapshot.yearResources = [
-      {
-        year: 2026,
-        events: [{ ...event, dateStart: "invalid", dateEnd: "invalid" }],
-        carModels: [carModel],
-      },
-      snapshot.yearResources[1]!,
-    ];
-    vi.mocked(getSitemapSnapshot).mockResolvedValue(snapshot);
-
-    const entry = (await sitemap()).find(
-      (item) => item.url === "https://www.wecdash.com/en/races/101",
-    );
-    expect(entry?.lastModified).toBeUndefined();
+  it("never turns an inventory failure into a truncated sitemap", async () => {
+    vi.mocked(getSitemapSnapshot).mockRejectedValueOnce(new Error("unavailable"));
+    await expect(sitemap()).rejects.toThrow("unavailable");
   });
 
   it("refuses to publish a partial sitemap when season data is empty", async () => {
     const snapshot = sitemapSnapshot();
     snapshot.seasons = [];
-    snapshot.yearResources = [];
     vi.mocked(getSitemapSnapshot).mockResolvedValue(snapshot);
 
     await expect(sitemap()).rejects.toThrow(

@@ -60,8 +60,8 @@
     "seasonRecap": "Saisonrückblick {year}",
     "seasonRecapTitle": "FIA Langstrecken-Weltmeisterschaft {year}",
     "roundsCompleted": "{rounds} Läufe abgeschlossen.",
-    "driversChampHypercar": "Fahrerweltmeister (Hypercar)",
-    "manufacturersChampHypercar": "Herstellerweltmeister (Hypercar)",
+    "driversChampClass": "Fahrerweltmeister ({cls})",
+    "manufacturersChampClass": "Herstellerweltmeister ({cls})",
     "p1Points": "P1 · {points} Punkte",
     "notRecorded": "Nicht erfasst"
   },

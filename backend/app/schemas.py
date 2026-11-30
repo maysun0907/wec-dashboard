@@ -39,6 +39,20 @@ class SeasonOut(_OrmBase):
     championship_name: str
 
 
+class SitemapSeason(_BaseSchema):
+    year: int
+    events: list[int]
+    cars: list[str]
+
+
+class SitemapInventory(_BaseSchema):
+    seasons: list[SitemapSeason]
+    drivers: list[int]
+    teams: list[int]
+    circuits: list[int]
+    manufacturers: list[int]
+
+
 class CircuitOut(_OrmBase):
     id: int
     name: str

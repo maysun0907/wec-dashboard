@@ -15,6 +15,7 @@ from app import models as m
 from app.db import SessionLocal
 from app.event_revision import event_revision
 from app.race_state import completed_race_filter
+from app.sitemap import sitemap_inventory
 
 PREFIX = "public-cache:"
 RETRY_SCOPE = "public-cache-delivery"
@@ -90,10 +91,10 @@ def _locked_checkpoint(db: Session, scope: str) -> m.IngestCheckpoint | None:
                      .with_for_update())
 
 
-def _stage(db: Session, scope: str, revision: str) -> None:
+def _stage(db: Session, scope: str, revision: str) -> bool:
     checkpoint = _locked_checkpoint(db, PREFIX + scope)
     if checkpoint is not None and checkpoint.manifest.get("revision") == revision:
-        return
+        return False
     # A unique delivery ID also handles a correction that changes A → B → A
     # while the first notification is in flight.
     manifest = {"revision": revision, "pending": uuid4().hex}
@@ -102,6 +103,7 @@ def _stage(db: Session, scope: str, revision: str) -> None:
     else:
         checkpoint.manifest = manifest
         checkpoint.completed_at = _now()
+    return True
 
 
 def stage_public_cache(
@@ -137,23 +139,31 @@ def stage_public_cache(
             }
             if include_championship:
                 revisions[f"season:{year}"] = _championship_revision(db, season_id)
+            # Timing imports can add guest entries even without a catalog import.
+            # Points, names, ordering and lap data don't change URL membership.
+            revisions["sitemap"] = sha256(sitemap_inventory(db).model_dump_json().encode()).hexdigest()
             if include_catalog:
                 revisions[f"catalog:{year}"] = _catalog_revision(db, season_id)
                 revisions["seasons"] = _digest(db, select(*_columns(m.Season)))
             for scope, revision in sorted(revisions.items()):
-                _stage(db, scope, revision)
+                changed = _stage(db, scope, revision)
+                if changed and scope == "sitemap" and not include_catalog:
+                    # A hot timing import added/removed a public entry. Its
+                    # season roster should catch up as quickly as its URL;
+                    # ordinary lap changes don't need the broader catalog scan.
+                    _stage(db, f"catalog:{year}", _catalog_revision(db, season_id))
     except Exception as exc:
         log.warning("public_cache_stage_failed", year=year, error_type=type(exc).__name__)
 
 
 def _pending(db: Session) -> list[tuple[str, str]]:
-    rows = db.scalars(
-        select(m.IngestCheckpoint)
-        .where(m.IngestCheckpoint.scope.startswith(PREFIX))
+    pending = m.IngestCheckpoint.manifest["pending"].as_string()
+    return list(db.execute(
+        select(m.IngestCheckpoint.scope, pending)
+        .where(m.IngestCheckpoint.scope.startswith(PREFIX), pending.is_not(None))
         .order_by(m.IngestCheckpoint.completed_at, m.IngestCheckpoint.scope)
-    )
-    return [(row.scope, token) for row in rows
-            if (token := row.manifest.get("pending"))][:BATCH_SIZE]
+        .limit(BATCH_SIZE)
+    ))
 
 
 def deliver_public_cache() -> None:

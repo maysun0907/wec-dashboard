@@ -48,7 +48,7 @@ export function DriverComparison({ year, catalog, standings }: {
   const inferred = catalog.find((driver) => driver.id === first)?.raceClass ??
     standings.find((driver) => driver.driverId === first)?.raceClass;
   const raceClass = available.find((cls) => cls === params.get("class")) ??
-    inferred ?? available[0] ?? "HYPERCAR";
+    available.find((cls) => cls === inferred) ?? available[0] ?? "HYPERCAR";
   const { keys, picks } = useMemo(() => {
     const entries = new Map(catalog.filter((d) => d.raceClass === raceClass).map((d) => [d.id, d]));
     const leaders = standings.filter((row) => row.raceClass === raceClass);

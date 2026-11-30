@@ -60,8 +60,8 @@
     "seasonRecap": "Resumen de la temporada {year}",
     "seasonRecapTitle": "Campeonato Mundial de Resistencia FIA {year}",
     "roundsCompleted": "{rounds} rondas completadas.",
-    "driversChampHypercar": "Campeón de pilotos (Hypercar)",
-    "manufacturersChampHypercar": "Campeón de fabricantes (Hypercar)",
+    "driversChampClass": "Campeón de pilotos ({cls})",
+    "manufacturersChampClass": "Campeón de fabricantes ({cls})",
     "p1Points": "P1 · {points} puntos",
     "notRecorded": "Sin registro"
   },

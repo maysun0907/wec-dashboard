@@ -53,6 +53,11 @@ The lap chart supports conditional requests with `ETag`. The driver
 comparison endpoint (`GET /api/v1/drivers/{id}/comparison?year=…&raceClass=…`)
 returns only the selected class's race results, without loading career history.
 
+`GET /api/v1/seasons/sitemap` lists public IDs and car slugs for URL discovery,
+without timing or points. For historic standings, `raceClass=GTE` denotes the
+combined GT championship, not an individual on-track class. Split-calendar
+seasons use the ending year (2019 is the 2018–19 season).
+
 ## Seed mock data (dev only)
 
 `ALLOW_LOCAL_SEED=delete-local-data python -m app.seed` wipes a local development DB and re-inserts the 2026 Hypercar +

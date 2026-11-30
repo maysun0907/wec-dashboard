@@ -36,35 +36,30 @@ import {
   RoundsGrid,
   SeasonChampionsCard,
   SeasonNumbersStrip,
-  type ClassChampions,
 } from "@/components/past-season-sections";
 import { ChampionProgressionMiniLazy } from "@/components/champion-progression-mini-lazy";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
-import { mapWithConcurrency } from "@/lib/concurrency";
+import { getSeasonRecap, leMansRounds } from "@/lib/season-recap";
 import {
   eventDataRevalidateSeconds,
   seasonDataRevalidateSeconds,
 } from "@/lib/cache-policy";
 import {
   RACE_CLASSES,
-  getDriverProgression,
   getDriverStandings,
   getDrivers,
   getEvent,
   getEvents,
   getLastCompletedEvent,
   getManufacturerStandings,
-  getNextEvent,
   getSessionByType,
   getSessionResults,
-  getTeamStandings,
   getUpcomingEvents,
   isApiNotFound,
   isPlausibleSessionTime,
   raceClassLabel,
   sanitizeSessionSchedule,
-  type DriverProgression,
   type Event,
   type RaceClass,
   type SessionResult,
@@ -74,6 +69,7 @@ export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("home", "/", requireSeasonYear((await params).year));
 
 export default async function HomePage({ params }: SeasonPageProps) {
+  // Cross-year championships use the season key, not their first race's calendar year.
   const year = requireSeasonYear((await params).year);
   const t = await getTranslations("common");
   const tHome = await getTranslations("home");
@@ -83,20 +79,23 @@ export default async function HomePage({ params }: SeasonPageProps) {
   const eventsRaw = await getEvents(year);
   const today = new Date();
   const seasonRevalidate = seasonDataRevalidateSeconds(eventsRaw, today);
+  const events = eventsRaw.map((e) => localizeEvent(e, locale));
+  const upcoming = getUpcomingEvents(events, 3, today);
+  const next = upcoming[0];
+  const isPastSeason = !next && events.length > 0;
   const [hypercarStandings, lmgt3Standings, driverEntries, mfrStandings] =
     await Promise.all([
-      getDriverStandings("HYPERCAR", year, {
+      isPastSeason ? [] : getDriverStandings("HYPERCAR", year, {
         revalidate: seasonRevalidate,
       }),
-      getDriverStandings("LMGT3", year, {
+      isPastSeason ? [] : getDriverStandings("LMGT3", year, {
         revalidate: seasonRevalidate,
       }),
       getDrivers(year),
-      getManufacturerStandings("HYPERCAR", year, {
+      isPastSeason ? [] : getManufacturerStandings("HYPERCAR", year, {
         revalidate: seasonRevalidate,
       }),
     ]);
-  const events = eventsRaw.map((e) => localizeEvent(e, locale));
   // Photos live on driver entries, not standings rows — bridge by id.
   // Driver photos: prefer the public/drivers/{id}.* override when
   // it's there, fall back to the wikipedia thumbnail otherwise.
@@ -105,25 +104,11 @@ export default async function HomePage({ params }: SeasonPageProps) {
       (d) => [d.id, localDriverImage(d.id) ?? d.photoUrl] as const,
     ),
   );
-  const hypercarPodium = buildPodiumRows(hypercarStandings, photoById);
-  const lmgt3Podium = buildPodiumRows(lmgt3Standings, photoById);
-
-  const next = getNextEvent(events, today);
-  const upcoming = getUpcomingEvents(events, 3, today);
   const remaining = upcoming.slice(1); // exclude the one in the hero
   const last = getLastCompletedEvent(events, today);
   const completedRounds = events.filter(
     (e) => e.dateEnd < today.toISOString().slice(0, 10),
   ).length;
-  // A "past" season is one with no upcoming events left. Show the recap
-  // hero in that case; the next-race countdown is meaningless for those.
-  const isPastSeason = !next && events.length > 0;
-  const seasonYear = events[0]?.dateStart
-    ? new Date(events[0].dateStart).getFullYear()
-    : year ?? new Date().getFullYear();
-  const champions = hypercarStandings.filter((d) => d.position === 1);
-  const manufacturerChamp =
-    mfrStandings.find((m) => m.position === 1) ?? null;
 
   // Pull race results for the last completed event in a second hop.
   let lastResultByClass: { raceClass: RaceClass; label: string; rows: SessionResult[] }[] = [];
@@ -137,7 +122,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
         sanitizeSessionSchedule(last, detail.sessions),
         "RACE",
       );
-      if (raceSession) {
+      if (raceSession && raceSession.resultStatus !== "live" && raceSession.resultStatus !== "cancelled") {
         const all = await getSessionResults(raceSession.id, {
           eventId: last.id, eventYear: year, revalidate,
         });
@@ -188,7 +173,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
   // standings / progression endpoints fall back to the current season
   // and mix data from the wrong year into a past-season recap.
   const recap = isPastSeason
-    ? await buildSeasonRecap(events, seasonYear, today)
+    ? await getSeasonRecap(year, eventsRaw, seasonRevalidate)
     : null;
 
   return (
@@ -196,29 +181,30 @@ export default async function HomePage({ params }: SeasonPageProps) {
       <header className="dashboard-page-header max-w-4xl space-y-3">
         <p className="eyebrow">{tHome("overviewEyebrow")}</p>
         <h1 className="font-heading text-4xl font-extrabold uppercase tracking-[0.01em] sm:text-5xl lg:text-6xl">
-          {tHome("overviewTitle", { year: seasonYear })}
+          {tHome("overviewTitle", { year })}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground sm:text-lg">
-          {tHome("overviewDescription", { year: seasonYear })}
+          {tHome("overviewDescription", { year })}
         </p>
       </header>
 
       {next && <NextRaceHero event={next} startIso={nextRaceStart} />}
-      {isPastSeason && (
+      {recap && (
         <SeasonRecapHero
-          year={seasonYear}
+          year={year}
           rounds={completedRounds}
-          champions={champions}
-          manufacturerChamp={manufacturerChamp}
-          driverEntries={driverEntries}
+          champions={recap.topDrivers}
+          manufacturerChamp={recap.topManufacturer}
+          classLabel={year < 2021 ? "LMP1" : tClass("Hypercar")}
+          photoById={photoById}
         />
       )}
 
       {recap && (
         <>
           <SeasonNumbersStrip
-            rounds={recap.rounds}
-            classes={recap.classCount}
+            rounds={events.length}
+            classes={recap.classesPresent.length}
             manufacturers={recap.manufacturerCount}
             drivers={recap.driverCount}
             teams={recap.teamCount}
@@ -229,12 +215,13 @@ export default async function HomePage({ params }: SeasonPageProps) {
               driverPhotoById={photoById}
             />
           )}
-          {recap.leMans && (
+          {leMansRounds(eventsRaw).map((spotlight) => (
             <LeMansSpotlight
-              event={recap.leMans.event}
-              winnersByClass={recap.leMans.winners}
+              key={spotlight.id}
+              event={localizeEvent(spotlight, locale)}
+              winnersByClass={recap.winnersByEvent[spotlight.id] ?? []}
             />
-          )}
+          ))}
           <RoundsGrid
             events={events}
             winnersByEvent={recap.winnersByEvent}
@@ -249,7 +236,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
       {remaining.length > 0 && (
         <div className="space-y-2">
           <p className="eyebrow">{t("schedule")}</p>
-          <UpcomingCard events={remaining} seasonYear={seasonYear} />
+          <UpcomingCard events={remaining} seasonYear={year} />
         </div>
       )}
 
@@ -259,11 +246,11 @@ export default async function HomePage({ params }: SeasonPageProps) {
           <section className="grid items-stretch gap-6 lg:grid-cols-2">
             <DriversPodium
               classes={[
-                { label: tClass("Hypercar"), rows: hypercarPodium },
-                { label: tClass("LMGT3Title"), rows: lmgt3Podium },
+                { label: tClass("Hypercar"), rows: buildPodiumRows(hypercarStandings, photoById) },
+                { label: tClass("LMGT3Title"), rows: buildPodiumRows(lmgt3Standings, photoById) },
               ]}
               rounds={completedRounds}
-              seasonYear={seasonYear}
+              seasonYear={year}
             />
             <StandingsCard
               title={t("manufacturers")}
@@ -274,7 +261,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
               rowLogo={(r) => r.manufacturerLogoUrl}
               rowHref={(r) => `/manufacturers/${r.manufacturerId}`}
               rounds={completedRounds}
-              seasonYear={seasonYear}
+              seasonYear={year}
             />
           </section>
         </div>
@@ -288,159 +275,6 @@ export default async function HomePage({ params }: SeasonPageProps) {
       )}
     </div>
   );
-}
-
-type SeasonRecap = {
-  rounds: number;
-  classCount: number;
-  classesPresent: RaceClass[];
-  manufacturerCount: number;
-  driverCount: number;
-  teamCount: number;
-  champions: ClassChampions[];
-  winnersByEvent: Map<
-    number,
-    { raceClass: RaceClass; row: SessionResult }[]
-  >;
-  leMans: {
-    event: Event;
-    winners: { raceClass: RaceClass; row: SessionResult }[];
-  } | null;
-  progressions: { raceClass: RaceClass; rows: DriverProgression[] }[];
-};
-
-/** Walk every race + standings endpoint for a wrapped season and build the
- * rich-recap sections in one shot. Missing resources can be omitted, while
- * transient upstream failures propagate instead of looking like valid gaps. */
-async function buildSeasonRecap(
-  events: Event[],
-  year: number,
-  now: Date,
-): Promise<SeasonRecap> {
-  const seasonRevalidate = seasonDataRevalidateSeconds(events, now);
-  // Per-event race winners — top class_position=1 in each race_class.
-  const winnersByEvent = new Map<
-    number,
-    { raceClass: RaceClass; row: SessionResult }[]
-  >();
-  const classesPresent = new Set<RaceClass>();
-  const teamIds = new Set<number>();
-  const driverIds = new Set<number>();
-
-  await mapWithConcurrency(
-    events,
-    4,
-    async (e) => {
-      try {
-        const revalidate = eventDataRevalidateSeconds(e, now);
-        const detail = await getEvent(e.id, { revalidate });
-        const race = sanitizeSessionSchedule(e, detail.sessions).find(
-          (s) => s.type === "RACE",
-        );
-        if (!race) return;
-        const all = await getSessionResults(race.id, {
-          eventId: e.id, eventYear: year, revalidate,
-        });
-        const winners: { raceClass: RaceClass; row: SessionResult }[] = [];
-        for (const r of all) {
-          if (r.classPosition === 1) {
-            winners.push({ raceClass: r.raceClass, row: r });
-            classesPresent.add(r.raceClass);
-          }
-          if (r.teamId != null) teamIds.add(r.teamId);
-          for (const d of r.driverRefs) driverIds.add(d.id);
-        }
-        winners.sort((a, b) =>
-          RACE_CLASSES.indexOf(a.raceClass) -
-          RACE_CLASSES.indexOf(b.raceClass),
-        );
-        winnersByEvent.set(e.id, winners);
-      } catch (error) {
-        if (!isApiNotFound(error)) throw error;
-      }
-    },
-  );
-
-  // For each class with at least one race winner, try to fetch the
-  // championship trio (driver / team / manufacturer). Missing rows
-  // become `null` rather than blocking the whole card.
-  const champions: ClassChampions[] = [];
-  const progressions: { raceClass: RaceClass; rows: DriverProgression[] }[] =
-    [];
-  const manufacturerIds = new Set<number>();
-  await mapWithConcurrency(
-    [...classesPresent],
-    1,
-    async (raceClass) => {
-      const [drv, team, mfr, prog] = await Promise.all([
-        getDriverStandings(raceClass, year, {
-          revalidate: seasonRevalidate,
-        }),
-        getTeamStandings(raceClass, year, {
-          revalidate: seasonRevalidate,
-        }),
-        getManufacturerStandings(raceClass, year, {
-          revalidate: seasonRevalidate,
-        }),
-        getDriverProgression(raceClass, 5, year, {
-          revalidate: seasonRevalidate,
-        }),
-      ]);
-      const driverChamp = drv.find((d) => d.position === 1) ?? null;
-      const teamChamp = team.find((t) => t.position === 1) ?? null;
-      const mfrChamp = mfr.find((m) => m.position === 1) ?? null;
-      if (driverChamp || teamChamp || mfrChamp) {
-        champions.push({
-          raceClass,
-          driver: driverChamp,
-          team: teamChamp,
-          manufacturer: mfrChamp,
-        });
-      }
-      for (const m of mfr) manufacturerIds.add(m.manufacturerId);
-      if (prog.length > 0) {
-        progressions.push({ raceClass, rows: prog });
-      }
-    },
-  );
-  // Render champions in our standard class order.
-  champions.sort((a, b) =>
-    RACE_CLASSES.indexOf(a.raceClass) - RACE_CLASSES.indexOf(b.raceClass),
-  );
-  progressions.sort((a, b) =>
-    RACE_CLASSES.indexOf(a.raceClass) - RACE_CLASSES.indexOf(b.raceClass),
-  );
-
-  // Le Mans = the round whose name mentions Le Mans. Fall back to a
-  // circuit name match if the event was renamed.
-  const leMansEvent =
-    events.find((e) => /le mans/i.test(e.name)) ??
-    events.find((e) => /sarthe/i.test(e.circuit.name)) ??
-    null;
-  const leMans =
-    leMansEvent !== null
-      ? {
-          event: leMansEvent,
-          winners: winnersByEvent.get(leMansEvent.id) ?? [],
-        }
-      : null;
-
-  // Sort classes by RACE_CLASSES display order so columns line up
-  // predictably (HYPERCAR / LMP1 first, GT3 / GTE last).
-  const orderedClasses = RACE_CLASSES.filter((c) => classesPresent.has(c));
-
-  return {
-    rounds: events.length,
-    classCount: classesPresent.size,
-    classesPresent: orderedClasses,
-    manufacturerCount: manufacturerIds.size,
-    driverCount: driverIds.size,
-    teamCount: teamIds.size,
-    champions,
-    winnersByEvent,
-    leMans,
-    progressions,
-  };
 }
 
 function NextRaceHero({

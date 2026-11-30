@@ -1,13 +1,68 @@
-# Reliability review — 2026-11-30
+# Reliability review — 2026-12-01
 
-## Cache and data publication
+## Public rendering and discovery
+
+- Build the driver, car and circuit filename index before serving requests.
+  The 2026 driver listing previously checked three missing files for each
+  of 193 entries (579 checks on a render). Lookups now need no filesystem
+  access, including misses; existing local overrides and remote fallbacks remain.
+- Cache the completed-season summary once per season, shared across languages.
+  The 2026 input included 307 race result rows from eight rounds. On the local
+  production build, opening all nine languages for the 2013 archive reused
+  one summary without rewriting it. Event, catalog and season tags invalidate it.
+  The cold summary now reads the three championship tables once per season,
+  not once per racing class; active race pages retain their own freshness policy.
+- Use the routed championship year for cross-year seasons; identify the French
+  24-hour race before translating and keep both editions in 2018–19. A multi-day
+  finale does not trigger the recap before its last day; known live or cancelled
+  results do not supply recap winners.
+- Match the ending year of split-calendar championships in Wikipedia and both
+  Al Kamel selectors. The single-year Wikipedia links for 2019 and 2020 were 404s.
+  Keep the combined GT title separate from a race class or prototype title.
+  A data migration only relabels entire snapshots matching the published
+  positions, names and points in [2018–19](https://en.wikipedia.org/wiki/2018%E2%80%9319_FIA_World_Endurance_Championship),
+  [2019–20](https://en.wikipedia.org/wiki/2019%E2%80%9320_FIA_World_Endurance_Championship)
+  and [2021](https://en.wikipedia.org/wiki/2021_FIA_World_Endurance_Championship).
+  On the read-only production copy this was 5 + 3 + 2 manufacturer rows;
+  their IDs, places and points stay unchanged. Historic home pages now use
+  LMP1 champions, not a Hypercar heading before the class existed.
+- The [2014](https://en.wikipedia.org/wiki/2014_FIA_World_Endurance_Championship)
+  and [2015](https://en.wikipedia.org/wiki/2015_FIA_World_Endurance_Championship)
+  privateer drivers' standings had also been read as team standings. Match
+  the full faulty snapshots before changing them. Preserve all eleven old
+  rows in source revisions, retain the six true team results and their IDs,
+  restore their car numbers and remove the five spurious team positions.
+  Replaying the season standings parser on 13 archived source pages after
+  the repairs passed the per-category coverage guard (rolled back locally).
+- Read sitemap membership from a dedicated 5,841-byte API inventory on the
+  local 14-season copy: one cold frontend API request instead of 33. The old
+  and new XML contain identical sets of 6,246 URL blocks, including 62,460
+  alternate links. The sitemap has its own URL-change notification and daily
+  fallback, independent of live race data. Delivery only reads the oldest
+  32 pending queue entries. A new public guest during a timing-only import
+  also refreshes its season's roster.
+- Changed the winner of a completed race on an isolated copy. All nine
+  languages showed the amended winner; unrelated archive, rules and sitemap
+  remained cache hits. A guest addition/removal changed 6,246 → 6,255 →
+  6,246 sitemap URLs and updated the roster. Simulated race-week pages kept
+  their 60-second cache while the sitemap retained its daily fallback. No
+  test mutations were made to the production database.
+- 228 backend tests passed on Linux Python 3.11 and local Python 3.14;
+  200 frontend tests and 88 browser scenarios passed across Chromium, Firefox,
+  desktop Safari and iPhone WebKit. The production build, type/lint checks,
+  dependency scans and the PostgreSQL 17 migration/schema checks passed.
+  The 14-season API sweep sent 110,098 local requests including the combined
+  GTE filter. No unexpected 5xx; the only 503 was the intentionally offline
+  collector-health fixture. These are not production traffic measurements.
+
+## Previous review: cache and data publication
 
 - Separate shared reference data from results that change around race week.
   A local production build returned daily caches for archive homes,
   standings, rosters, race/session pages and rules. Recent results retained
   the one-hour fallback; a simulated race week returned 60-second caches
-  for the current home, race, standings and simulator. Sitemap coverage
-  and its one-hour regeneration window are unchanged.
+  for the current home, race, standings and simulator. At the time the
+  sitemap retained its one-hour regeneration window; see the update above.
 - Stage event, season and catalog change markers with the data transaction
   and notify the frontend after commit. Unchanged poll timestamps and
   regenerated row IDs don't count as changes. The collector keeps pending

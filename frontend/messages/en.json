@@ -60,8 +60,8 @@
     "seasonRecap": "{year} season recap",
     "seasonRecapTitle": "{year} FIA World Endurance Championship",
     "roundsCompleted": "{rounds} rounds completed.",
-    "driversChampHypercar": "Drivers' champion (Hypercar)",
-    "manufacturersChampHypercar": "Manufacturers' champion (Hypercar)",
+    "driversChampClass": "Drivers' champion ({cls})",
+    "manufacturersChampClass": "Manufacturers' champion ({cls})",
     "p1Points": "P1 · {points} points",
     "notRecorded": "Not recorded"
   },
