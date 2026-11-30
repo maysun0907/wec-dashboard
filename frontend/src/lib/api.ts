@@ -1,4 +1,3 @@
-import { mapWithConcurrency } from "@/lib/concurrency";
 import { parseEventRevision } from "@/lib/event-revision";
 import { cache } from "react";
 import {
@@ -12,6 +11,7 @@ import {
 import {
   CAREER_CACHE_TAG,
   SEASONS_CACHE_TAG,
+  SITEMAP_CACHE_TAG,
   catalogCacheTag,
   eventCacheTag,
   seasonCacheTag,
@@ -49,8 +49,12 @@ export const RACE_CLASSES: RaceClass[] = [
   "LMGT3",
 ];
 
-/** Human-readable label for a race class. */
-export function raceClassLabel(c: RaceClass): string {
+export type ChampionshipClass = RaceClass | "GTE";
+// The historical GT title combined on-track classes; it is not a simulator or race filter.
+export const CHAMPIONSHIP_CLASSES: ChampionshipClass[] = [...RACE_CLASSES, "GTE"];
+
+/** Human-readable label for a racing or championship category. */
+export function raceClassLabel(c: ChampionshipClass): string {
   if (c === "LMGTE_PRO") return "LMGTE Pro";
   if (c === "LMGTE_AM") return "LMGTE Am";
   return c;
@@ -450,7 +454,7 @@ export type StandingDriver = {
   team: string | null;
   teamId: number | null;
   manufacturerLogoUrl: string | null;
-  raceClass: RaceClass;
+  raceClass: ChampionshipClass;
   points: number;
 };
 
@@ -515,7 +519,7 @@ export type StandingManufacturer = {
   manufacturerId: number;
   manufacturerName: string;
   manufacturerLogoUrl: string | null;
-  raceClass: RaceClass;
+  raceClass: ChampionshipClass;
   points: number;
 };
 
@@ -674,103 +678,19 @@ function sessionOpts(opts: FetchOpts, fallback: number): CacheOpts {
   };
 }
 
-// --- Sitemap snapshot ---
-//
-// Sitemap generation must not reuse the race-weekend fetchers below. Their
-// 60-second freshness window is correct for rendered race data, but Next uses
-// the shortest fetch revalidation in a static route as that route's ISR TTL.
-// Reusing getEvents() therefore made sitemap.xml regenerate every minute even
-// though the route itself declares a one-hour revalidation window.
-const SITEMAP_REVALIDATE_SECONDS = 3600;
-const SITEMAP_YEAR_CONCURRENCY = 2;
-
-export type SitemapYearResources = {
-  year: number;
-  events: Event[];
-  carModels: CarModelSummary[];
-};
-
 export type SitemapSnapshot = {
-  seasons: Season[];
-  yearResources: SitemapYearResources[];
-  drivers: DriverEntry[];
-  teams: TeamEntry[];
-  circuits: Circuit[];
-  manufacturers: StandingManufacturer[];
+  seasons: { year: number; events: number[]; cars: string[] }[];
+  drivers: number[];
+  teams: number[];
+  circuits: number[];
+  manufacturers: number[];
 };
 
-/**
- * Build the discovery-only API snapshot consumed by sitemap.xml.
- *
- * Every request deliberately has a one-hour cache window, independently of
- * the faster page-data fetchers. Year resources are fetched by two workers;
- * each worker starts an events + cars pair, capping a cold snapshot at four
- * concurrent backend requests instead of the previous eighteen-request wave.
- */
-export async function getSitemapSnapshot(): Promise<SitemapSnapshot> {
-  const seasons = await api<Season[]>("/api/v1/seasons", {
-    revalidate: SITEMAP_REVALIDATE_SECONDS,
+// Discovery has a distinct URL and tag: race-week fetches never shorten its TTL.
+export const getSitemapSnapshot = () =>
+  api<SitemapSnapshot>("/api/v1/seasons/sitemap", {
+    revalidate: ARCHIVE_REVALIDATE_SECONDS, tags: [SITEMAP_CACHE_TAG],
   });
-  const years = [...new Set(seasons.map((season) => season.year))].sort(
-    (a, b) => b - a,
-  );
-
-  if (years.length === 0) {
-    return {
-      seasons,
-      yearResources: [],
-      drivers: [],
-      teams: [],
-      circuits: [],
-      manufacturers: [],
-    };
-  }
-
-  const yearResources = await mapWithConcurrency(
-    years,
-    SITEMAP_YEAR_CONCURRENCY,
-    async (year): Promise<SitemapYearResources> => {
-      const [events, carModels] = await Promise.all([
-        api<Event[]>(withYear("/api/v1/events", year), {
-          revalidate: SITEMAP_REVALIDATE_SECONDS,
-        }),
-        api<CarModelSummary[]>(withYear("/api/v1/cars", year), {
-          revalidate: SITEMAP_REVALIDATE_SECONDS,
-        }),
-      ]);
-      return { year, events, carModels };
-    },
-  );
-
-  const latestYear = years[0]!;
-  const [drivers, teams, circuits, manufacturers] = await Promise.all([
-    api<DriverEntry[]>(withYear("/api/v1/drivers", latestYear), {
-      revalidate: SITEMAP_REVALIDATE_SECONDS,
-    }),
-    api<TeamEntry[]>(withYear("/api/v1/teams", latestYear), {
-      revalidate: SITEMAP_REVALIDATE_SECONDS,
-    }),
-    api<Circuit[]>(withYear("/api/v1/circuits", latestYear), {
-      revalidate: SITEMAP_REVALIDATE_SECONDS,
-    }),
-    api<StandingManufacturer[]>(
-      withYear(
-        "/api/v1/standings/manufacturers?raceClass=HYPERCAR",
-        latestYear,
-      ),
-      { revalidate: SITEMAP_REVALIDATE_SECONDS },
-    ),
-  ]);
-
-  return {
-    seasons,
-    yearResources,
-    drivers,
-    teams,
-    circuits,
-    manufacturers,
-  };
-}
 
 // --- Endpoints ---
 
@@ -1082,7 +1002,7 @@ export function getNextEvent(
   today: Date = new Date(),
 ): Event | undefined {
   const todayIso = today.toISOString().slice(0, 10);
-  return events.find((e) => e.dateStart >= todayIso);
+  return events.find((e) => e.dateEnd >= todayIso);
 }
 
 export function getUpcomingEvents(
@@ -1091,7 +1011,7 @@ export function getUpcomingEvents(
   today: Date = new Date(),
 ): Event[] {
   const todayIso = today.toISOString().slice(0, 10);
-  return events.filter((e) => e.dateStart >= todayIso).slice(0, count);
+  return events.filter((e) => e.dateEnd >= todayIso).slice(0, count);
 }
 
 export function getLastCompletedEvent(

@@ -60,8 +60,8 @@
     "seasonRecap": "{year} 시즌 리캡",
     "seasonRecapTitle": "{year} FIA 월드 인듀어런스 챔피언십",
     "roundsCompleted": "{rounds}라운드 완료.",
-    "driversChampHypercar": "드라이버 챔피언 (하이퍼카)",
-    "manufacturersChampHypercar": "매뉴팩처 챔피언 (하이퍼카)",
+    "driversChampClass": "드라이버 챔피언 ({cls})",
+    "manufacturersChampClass": "매뉴팩처 챔피언 ({cls})",
     "p1Points": "P1 · {points}점",
     "notRecorded": "기록 없음"
   },

@@ -1,5 +1,6 @@
 import {
-  RACE_CLASSES,
+  CHAMPIONSHIP_CLASSES,
+  type ChampionshipClass,
   type DriverEntry,
   type RaceClass,
   type StandingDriver,
@@ -8,7 +9,7 @@ import {
 } from "@/lib/api";
 
 export type ChampionshipSnapshot = {
-  raceClass: RaceClass;
+  raceClass: ChampionshipClass;
   drivers: StandingDriver[];
   teams: StandingTeam[];
   manufacturers: StandingManufacturer[];
@@ -40,7 +41,7 @@ export function buildChampionshipSnapshot(
   teams: StandingTeam[],
   manufacturers: StandingManufacturer[],
 ): ChampionshipSnapshot[] {
-  return RACE_CLASSES.map((raceClass) => ({
+  return CHAMPIONSHIP_CLASSES.map((raceClass) => ({
     raceClass,
     drivers: leadersByPoints(
       drivers.filter((row) => row.raceClass === raceClass),

@@ -8,7 +8,7 @@ import {
 } from "@/lib/public-routing";
 import { siteUrl } from "@/lib/site-url";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 type SitemapEntry = MetadataRoute.Sitemap[number];
 type Frequency = SitemapEntry["changeFrequency"];
@@ -63,14 +63,12 @@ function localizedEntries({
   base,
   internalPath,
   year,
-  lastModified,
   changeFrequency,
   priority,
 }: {
   base: string;
   internalPath: string;
   year: number;
-  lastModified?: Date;
   changeFrequency: Frequency;
   priority: number;
 }): SitemapEntry[] {
@@ -84,7 +82,6 @@ function localizedEntries({
 
   return LOCALES.map((locale) => ({
     url: `${base}${paths[locale]}`,
-    ...(lastModified ? { lastModified } : {}),
     changeFrequency,
     priority,
     alternates: { languages },
@@ -97,7 +94,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // ISR keeps serving the last successful complete sitemap instead of
   // publishing a truncated document with valid 200 status.
   const snapshot = await getSitemapSnapshot();
-  const { seasons, yearResources, drivers, teams, circuits, manufacturers } =
+  const { seasons, drivers, teams, circuits, manufacturers } =
     snapshot;
   const years = [...new Set(seasons.map((season) => season.year))].sort(
     (a, b) => b - a,
@@ -140,12 +137,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Events are stable, locale-only detail URLs: the event itself already
   // identifies its season. Walking every season keeps long-tail race history
   // discoverable without multiplying the same event by a year segment.
-  for (const { events } of yearResources) {
-    for (const event of events) {
+  for (const { events } of seasons) {
+    for (const id of events) {
       entries.push(
         ...localizedEntries({
           base,
-          internalPath: `/races/${event.id}`,
+          internalPath: `/races/${id}`,
           year: latestYear,
           changeFrequency: "weekly",
           priority: 0.7,
@@ -161,23 +158,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     frequency: Frequency;
     priority: number;
   }> = [
-    ...drivers.map((driver) => ({
-      path: `/drivers/${driver.id}`,
+    ...drivers.map((id) => ({
+      path: `/drivers/${id}`,
       frequency: "weekly" as const,
       priority: 0.6,
     })),
-    ...teams.map((team) => ({
-      path: `/teams/${team.id}`,
+    ...teams.map((id) => ({
+      path: `/teams/${id}`,
       frequency: "weekly" as const,
       priority: 0.6,
     })),
-    ...circuits.map((circuit) => ({
-      path: `/circuits/${circuit.id}`,
+    ...circuits.map((id) => ({
+      path: `/circuits/${id}`,
       frequency: "monthly" as const,
       priority: 0.5,
     })),
-    ...manufacturers.map((manufacturer) => ({
-      path: `/manufacturers/${manufacturer.manufacturerId}`,
+    ...manufacturers.map((id) => ({
+      path: `/manufacturers/${id}`,
       frequency: "weekly" as const,
       priority: 0.6,
     })),
@@ -195,12 +192,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     );
   }
 
-  for (const { year, carModels } of yearResources) {
-    for (const car of carModels) {
+  for (const { year, cars } of seasons) {
+    for (const slug of cars) {
       entries.push(
         ...localizedEntries({
           base,
-          internalPath: `/cars/${car.slug}`,
+          internalPath: `/cars/${slug}`,
           year,
           changeFrequency: "monthly",
           priority: 0.5,

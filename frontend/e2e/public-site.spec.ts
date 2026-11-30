@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { expectDefaultComparison, isolateImages } from "./comparison-ready";
 
 // Run only against a locally built frontend + isolated database, never load
 // test production. Entity IDs are discovered from that database's API.
@@ -10,12 +11,15 @@ test("all page families render in both languages", async ({ page, request }) => 
   test.setTimeout(240000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(`${page.url()}: ${error.message}`));
+  await isolateImages(page);
+  const seasons = await (await request.get(`${api}/seasons`)).json();
   for (const locale of ["en", "ko"]) {
     for (const path of [...routes.map((r) => `/${locale}/2026${r}`), ...["live", "rules", "stats", "seasons/compare"].map((r) => `/${locale}/${r}`)]) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(200);
       await expect(page.locator("h1").first(), path).toBeVisible();
       await expect(page.locator("body")).not.toContainText("Application error");
+      await expectDefaultComparison(page, path.replace(`/${locale}`, ""), seasons);
     }
     for (const family of ["events", "drivers", "teams", "circuits", "cars"]) {
       const items = await (await request.get(`${api}/${family}?year=2026`)).json();

@@ -1,11 +1,14 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import path from "node:path";
+import { publicImages } from "./scripts/public-images";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
   poweredByHeader: false,
+  env: { WEC_PUBLIC_IMAGE_INDEX: JSON.stringify(publicImages(path.join(__dirname, "public"))) },
   async headers() {
     return [
       {

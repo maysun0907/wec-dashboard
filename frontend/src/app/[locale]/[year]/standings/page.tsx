@@ -21,12 +21,12 @@ import { ManufacturerLogo } from "@/components/manufacturer-logo";
 import { PageHeader } from "@/components/page-header";
 import { PublicLink } from "@/components/public-link";
 import {
-  RACE_CLASSES,
+  CHAMPIONSHIP_CLASSES,
   getDriverStandings,
   getEvents,
   getManufacturerStandings,
   getTeamStandings,
-  type RaceClass,
+  type ChampionshipClass,
 } from "@/lib/api";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
@@ -43,8 +43,9 @@ import {
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("standings", "/standings", requireSeasonYear((await params).year));
 
-function groupByClass<T extends { raceClass: RaceClass }>(rows: T[]) {
-  const out: Record<RaceClass, T[]> = {
+function groupByClass<T extends { raceClass: ChampionshipClass }>(rows: T[]) {
+  const out: Record<ChampionshipClass, T[]> = {
+    GTE: [],
     HYPERCAR: [],
     LMP1: [],
     LMP2: [],
@@ -127,7 +128,7 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
       )}
 
       {(() => {
-        const present = RACE_CLASSES.filter(
+        const present = CHAMPIONSHIP_CLASSES.filter(
           (c) =>
             (driversByClass[c]?.length ?? 0) > 0 ||
             (teamsByClass[c]?.length ?? 0) > 0 ||
@@ -363,7 +364,7 @@ function StandingsTable({
 }: {
   title: string;
   titleKey: "drivers" | "teams" | "manufacturers";
-  raceClass: RaceClass;
+  raceClass: ChampionshipClass;
   rows: Row[];
   emptyMessage: string;
 }) {

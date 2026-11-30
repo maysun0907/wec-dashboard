@@ -138,9 +138,9 @@ wec-dashboard/
     │   ├── i18n/                # next-intl config and landing negotiation
     │   └── lib/
     │       ├── api.ts           # Typed API client
-    │       ├── car-image.ts     # Server-only public/cars/ lookup
-    │       ├── circuit-image.ts # Server-only public/circuits/ lookup
-    │       ├── driver-image.ts  # Server-only public/drivers/ lookup
+    │       ├── car-image.ts     # Local car render from the build-time index
+    │       ├── circuit-image.ts # Track map selection
+    │       ├── driver-image.ts  # Local portrait override
     │       ├── locale-names.ts  # EN/KO names for circuits & events
     │       └── season.ts        # Season route validation
     └── vitest.config.ts
@@ -168,7 +168,8 @@ wec-dashboard/
 - **Cache refresh**: set a shared random `CACHE_REVALIDATION_SECRET` in
   Vercel Production and `wec-cron`, and set
   `CACHE_REVALIDATION_URL=https://www.wecdash.com/api/revalidate` on the
-  cron. The collector queues changed event/season scopes with the data
+  cron. The collector queues changed event/season scopes and changes to
+  the sitemap's URL inventory with the data
   transaction. It notifies Vercel after commit and retries failures on
   later runs. Without those variables, the site uses its regular cache
   durations and collection is unaffected.

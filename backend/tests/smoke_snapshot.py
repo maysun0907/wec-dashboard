@@ -44,7 +44,7 @@ def main():
                 requests.extend((resolved, {"year": year}) for year in [*years, 2011, 9999, "invalid"])
             if "raceClass" in query_params:
                 requests.extend((resolved, {"raceClass": cls, **({"year": year} if "year" in query_params else {})})
-                                for cls in ["HYPERCAR", "LMGT3", "LMP1", "LMP2", "LMGTE_PRO", "LMGTE_AM", "invalid"]
+                                for cls in ["HYPERCAR", "LMGT3", "LMP1", "LMP2", "LMGTE_PRO", "LMGTE_AM", "GTE", "invalid"]
                                 for year in years)
     counts = Counter()
     failures = []

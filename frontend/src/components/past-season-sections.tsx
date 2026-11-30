@@ -16,17 +16,18 @@ import { PublicLink } from "@/components/public-link";
 import { RaceClassFilter } from "@/components/race-class-filter";
 import {
   type Event,
+  type ChampionshipClass,
   type RaceClass,
-  type SessionResult,
   type StandingDriver,
   type StandingManufacturer,
   type StandingTeam,
   raceClassLabel,
 } from "@/lib/api";
+import type { RoundWinner } from "@/lib/season-recap";
 
 /** What we collected per class to render a champions row. */
 export type ClassChampions = {
-  raceClass: RaceClass;
+  raceClass: ChampionshipClass;
   driver: StandingDriver | null;
   team: StandingTeam | null;
   manufacturer: StandingManufacturer | null;
@@ -281,7 +282,7 @@ export function LeMansSpotlight({
   winnersByClass,
 }: {
   event: Event;
-  winnersByClass: { raceClass: RaceClass; row: SessionResult }[];
+  winnersByClass: RoundWinner[];
 }) {
   const t = useTranslations("home");
   return (
@@ -343,10 +344,7 @@ export function RoundsGrid({
   classes,
 }: {
   events: Event[];
-  winnersByEvent: Map<
-    number,
-    { raceClass: RaceClass; row: SessionResult }[]
-  >;
+  winnersByEvent: Record<number, RoundWinner[]>;
   /** Classes that appeared in this season, in display order. The grid
    *  reserves one column per class so HYPERCAR pills align across
    *  rows (and so do LMGT3 / LMP1 / LMGTE PRO / LMGTE AM etc.). */
@@ -371,7 +369,7 @@ export function RoundsGrid({
       <CardContent className="px-0">
         <ul className="divide-y divide-border">
           {events.map((e) => {
-            const winnersList = winnersByEvent.get(e.id) ?? [];
+            const winnersList = winnersByEvent[e.id] ?? [];
             // Map class → winner so empty classes render an empty
             // cell at the right column.
             const byClass = new Map(

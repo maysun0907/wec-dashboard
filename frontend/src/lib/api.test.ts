@@ -158,6 +158,13 @@ describe("getNextEvent / getUpcomingEvents / getLastCompletedEvent", () => {
     expect(out.map((e) => e.id)).toEqual([3, 4]);
   });
 
+  it("does not close the season while its last multi-day race is still in progress", () => {
+    const finale = ev(9, "2026-04-29", "2026-05-01");
+    expect(getNextEvent([finale], today)).toBe(finale);
+    expect(getUpcomingEvents([finale], 3, today)).toEqual([finale]);
+    expect(getLastCompletedEvent([finale], today)).toBeUndefined();
+  });
+
   it("getLastCompletedEvent picks the most recent past event", () => {
     expect(getLastCompletedEvent(events, today)?.id).toBe(2);
   });
@@ -313,65 +320,12 @@ describe("API cache overrides", () => {
 });
 
 describe("sitemap API snapshot", () => {
-  it("uses a one-hour cache for both sitemap and stable event schedules", async () => {
-    type NextFetchInit = RequestInit & {
-      next?: { revalidate?: number };
-    };
-    const fetchMock = vi.fn(
-      async (input: string | URL | Request, _init?: NextFetchInit) => {
-        void _init;
-        const url = String(input);
-        const body = url.endsWith("/api/v1/seasons")
-          ? [{ id: 1, year: 2026, championshipName: "WEC" }]
-          : [];
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      },
-    );
+  it("reads one dedicated inventory with a daily fallback, independent of race-week requests", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
     vi.stubGlobal("fetch", fetchMock);
-
     await getSitemapSnapshot();
-    const sitemapCalls = fetchMock.mock.calls;
-    expect(sitemapCalls).toHaveLength(7);
-    expect(
-      sitemapCalls.every(([, init]) => init?.next?.revalidate === 3600),
-    ).toBe(true);
-
-    fetchMock.mockClear();
-    await getEvents(2026);
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0]?.[1]?.next?.revalidate).toBe(3600);
-  });
-
-  it("caps a cold multi-season snapshot at four concurrent requests", async () => {
-    let active = 0;
-    let maxActive = 0;
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      if (url.endsWith("/api/v1/seasons")) {
-        return new Response(
-          JSON.stringify(
-            [2026, 2025, 2024, 2023].map((year, index) => ({
-              id: index + 1,
-              year,
-              championshipName: "WEC",
-            })),
-          ),
-          { status: 200 },
-        );
-      }
-
-      active += 1;
-      maxActive = Math.max(maxActive, active);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      active -= 1;
-      return new Response("[]", { status: 200 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    await getSitemapSnapshot();
-    expect(maxActive).toBeLessThanOrEqual(4);
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/seasons\/sitemap$/),
+      expect.objectContaining({ next: { revalidate: 86400, tags: ["wec:sitemap"] } }));
   });
 });

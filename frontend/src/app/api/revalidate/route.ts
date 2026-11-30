@@ -4,6 +4,7 @@ import { parsePublicId } from "@/lib/public-routing";
 import {
   CAREER_CACHE_TAG,
   SEASONS_CACHE_TAG,
+  SITEMAP_CACHE_TAG,
   catalogCacheTag,
   eventCacheTag,
   seasonCacheTag,
@@ -28,6 +29,10 @@ function tagsFor(payload: unknown): Set<string> | null {
 
   const tags = new Set<string>();
   for (const scope of scopes) {
+    if (scope === "sitemap") {
+      tags.add(SITEMAP_CACHE_TAG);
+      continue;
+    }
     if (scope === "seasons") {
       tags.add(SEASONS_CACHE_TAG);
       tags.add(catalogCacheTag());

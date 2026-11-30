@@ -35,6 +35,18 @@ def test_cloud_discovery_filters_event_and_uses_real_document_urls(monkeypatch):
     assert a.race_result_status(selected[1].replace('_Final', ''), '6 Hours of Barcelona') == 'completed'
 
 
+@pytest.mark.parametrize("cloud", [True, False])
+def test_split_season_uses_ending_year_independent_of_listing_order(monkeypatch, cloud):
+    labels = [("2019-2020", "eight"), ("2018-2019", "seven"), ("2017", "six")]
+    html = ("<app-root></app-root><html data-beasties-container>" if cloud else
+            '<select name="season">' + "".join(f'<option value="{v}">{k}</option>' for k, v in labels) + "</select>")
+    monkeypatch.setattr(a, "_fetch", lambda _: html)
+    monkeypatch.setattr(a, "_cloud_seasons", lambda: [{"name": k, "id": v} for k, v in labels])
+    assert a._season_param_for_year(2019) == "seven"
+    assert a._season_param_for_year(2020) == "eight"
+    assert a._season_param_for_year(2018) is None
+
+
 def test_cloud_known_final_remains_available_when_listing_omits_it(monkeypatch):
     docs = cloud_fixture(monkeypatch)
     key = a.CLOUD + '/wec/manifests/results_15_2026.json'

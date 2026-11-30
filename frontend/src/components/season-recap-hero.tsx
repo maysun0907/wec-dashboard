@@ -12,7 +12,6 @@ import { TeamLink } from "@/components/entity-link";
 import { ManufacturerLogo } from "@/components/manufacturer-logo";
 import { PublicLink } from "@/components/public-link";
 import {
-  type DriverEntry,
   type StandingDriver,
   type StandingManufacturer,
 } from "@/lib/api";
@@ -20,22 +19,23 @@ import {
 type Props = {
   year: number;
   rounds: number;
+  classLabel: string;
   champions: StandingDriver[];
   manufacturerChamp: StandingManufacturer | null;
-  driverEntries: DriverEntry[];
+  photoById: ReadonlyMap<number, string | null>;
 };
 
 /** Replaces the NextRaceHero on past seasons. Highlights who won —
- *  drivers (Hypercar) and manufacturer (Hypercar) — over a banner that
+ *  drivers and manufacturer in the season's top class — over a banner that
  *  signals the season is decided rather than upcoming. */
 export function SeasonRecapHero({
   year,
   rounds,
+  classLabel,
   champions,
   manufacturerChamp,
-  driverEntries,
+  photoById,
 }: Props) {
-  const photoById = new Map(driverEntries.map((d) => [d.id, d.photoUrl]));
   const t = useTranslations("home");
 
   return (
@@ -63,7 +63,7 @@ export function SeasonRecapHero({
         {champions.length > 0 && (
           <div className="space-y-2">
             <div className="text-xs uppercase tracking-wider text-muted-foreground">
-              {t("driversChampHypercar")}
+              {t("driversChampClass", { cls: classLabel })}
             </div>
             <ul className="space-y-2">
               {champions.map((c) => (
@@ -103,7 +103,7 @@ export function SeasonRecapHero({
         {manufacturerChamp && (
           <div className="space-y-2">
             <div className="text-xs uppercase tracking-wider text-muted-foreground">
-              {t("manufacturersChampHypercar")}
+              {t("manufacturersChampClass", { cls: classLabel })}
             </div>
             <PublicLink
               href={`/manufacturers/${manufacturerChamp.manufacturerId}`}

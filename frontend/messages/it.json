@@ -60,8 +60,8 @@
     "seasonRecap": "Riepilogo stagione {year}",
     "seasonRecapTitle": "Campionato mondiale endurance FIA {year}",
     "roundsCompleted": "{rounds} round completati.",
-    "driversChampHypercar": "Campione piloti (Hypercar)",
-    "manufacturersChampHypercar": "Campione costruttori (Hypercar)",
+    "driversChampClass": "Campione piloti ({cls})",
+    "manufacturersChampClass": "Campione costruttori ({cls})",
     "p1Points": "P1 · {points} punti",
     "notRecorded": "Non registrato"
   },

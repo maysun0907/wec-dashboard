@@ -60,8 +60,8 @@
     "seasonRecap": "Bilan de la saison {year}",
     "seasonRecapTitle": "Championnat du monde d’endurance FIA {year}",
     "roundsCompleted": "{rounds} manches terminées.",
-    "driversChampHypercar": "Champion pilotes (Hypercar)",
-    "manufacturersChampHypercar": "Champion constructeurs (Hypercar)",
+    "driversChampClass": "Champion pilotes ({cls})",
+    "manufacturersChampClass": "Champion constructeurs ({cls})",
     "p1Points": "P1 · {points} points",
     "notRecorded": "Non enregistré"
   },

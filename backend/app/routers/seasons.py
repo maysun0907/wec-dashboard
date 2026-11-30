@@ -3,8 +3,14 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.db import get_db
+from app.sitemap import sitemap_inventory
 
 router = APIRouter(prefix="/seasons", tags=["seasons"])
+
+
+@router.get("/sitemap", response_model=schemas.SitemapInventory)
+def discovery(db: Session = Depends(get_db)) -> schemas.SitemapInventory:
+    return sitemap_inventory(db)
 
 
 @router.get("", response_model=list[schemas.SeasonOut])
