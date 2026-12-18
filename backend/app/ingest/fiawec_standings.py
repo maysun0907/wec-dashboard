@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.rounds import driver_in_round
 from app.ingest.change_detection import fetch_text
+from app.ingest.snapshot import documents
 
 BASE_URL = "https://www.fiawec.com"
 USER_AGENT = "wec-dashboard/0.1 (open-source dashboard for FIA WEC fans)"
@@ -58,14 +59,20 @@ _REQUIRED_TABLES: set[tuple[StandingKind, str]] = {
 
 
 def fetch_season_page(year: int) -> str:
-    return fetch_text(
-        f"{BASE_URL}/en/season/{year}",
+    url = f"{BASE_URL}/en/season/{year}"
+    html = fetch_text(
+        url,
         headers={
             "User-Agent": USER_AGENT,
             "Accept-Language": "en",
         },
         timeout=30,
     )
+    # The optional profile pass can use the same roster within this refresh.
+    cache = documents.get()
+    if cache is not None:
+        cache[url] = html
+    return html
 
 
 def _table_identity(title: str) -> tuple[StandingKind, str] | None:

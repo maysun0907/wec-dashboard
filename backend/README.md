@@ -100,6 +100,13 @@ app.ingest.wikipedia` — that fans out into the full pipeline:
    manufacturer logos, car-render PNGs, circuit-layout PNGs and round
    posters from the FIA's grid + per-race pages.
 
+Optional FIA profiles reuse the standings page within a full ingest. Each
+regular driver has a separate check time in `profiles:{year}`. Verified
+profiles refresh after seven days, missing links or fields after 24 hours,
+and unavailable pages after six hours, on the next full ingest. The first
+failure and any change of reason produce a warning; recovery logs an info
+event. A missing profile never clears existing data or delays timing polls.
+
 The full rebuild is atomic. Source validation failures roll it back to the
 last good snapshot; independently scheduled hot timing refreshes can continue.
 Unpublished future sessions are not treated as corrupt completed results.
