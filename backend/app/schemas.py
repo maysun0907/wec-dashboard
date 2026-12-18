@@ -124,6 +124,8 @@ class SessionOut(_OrmBase):
     result_status: str | None = None
     result_source_url: str | None = None
     results_updated_at: datetime | None = None
+    has_lap_chart: bool = False
+    has_pit_stops: bool = False
 
     @field_validator("start_time", "results_updated_at")
     @classmethod

@@ -91,7 +91,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
       isPastSeason ? [] : getDriverStandings("LMGT3", year, {
         revalidate: seasonRevalidate,
       }),
-      getDrivers(year),
+      getDrivers(year, { revalidate: seasonRevalidate }),
       isPastSeason ? [] : getManufacturerStandings("HYPERCAR", year, {
         revalidate: seasonRevalidate,
       }),

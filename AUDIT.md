@@ -1,4 +1,36 @@
-# Reliability review — 2026-12-01
+# Reliability review — 2026-12-18
+
+## Race rendering and cache review
+
+- Compared local Next production builds against `df24c44` using the same
+  isolated PostgreSQL snapshot and API. English gzip HTML fell from 158,016
+  to 33,796 bytes for Le Mans, 49,631 to 27,179 for Monza, and 23,592 to
+  14,871 for driver 135. The first render of those three pages plus
+  2026 standings and the season home in all nine languages used 3.74 s
+  versus 1.24 s of local Next process CPU (45 cache misses per build,
+  followed by 45 hits). This single, race-heavy sample is **not** a
+  measurement or projection of Vercel usage.
+- Kept the classification in server HTML. Defer the two below-fold charts
+  until near the viewport and fetch the pit log directly on expansion.
+  Event summaries report availability without loading timing payloads.
+  Compared all 109 races and 7,420 visits to the local database, including
+  team IDs, classes, laps, order and durations. On a Korean mobile viewport,
+  the 37 Le Mans pages and 38 filtered pages matched all 1,841 stops twice
+  with one API request. All six share-card families returned 1200×630 PNGs,
+  reused a cached image and rejected malformed identifiers.
+- Exercised collector notifications locally. A corrected Monza lap and
+  championship points refreshed both English and Korean results, standings
+  and the driver profile. Unrelated archives and rules remained hits.
+  Simulating race week brought event, live, standings, roster, driver and
+  season home windows down to 60 s. An unchanged import queued no work.
+  Restored test values; no production data was changed. The notification
+  path requires configuration on both services and is not a TTL guarantee.
+- Passed 204 frontend tests, 241 backend tests (including Linux Python 3.11)
+  and 100 Playwright scenarios across Chromium, Firefox, desktop WebKit and
+  mobile WebKit. Repeated the new race scenarios twice per project. Production
+  build, type checks, ESLint, Ruff, Bandit and npm production audit passed.
+
+## Previous review — 2026-12-01
 
 ## Public rendering and discovery
 

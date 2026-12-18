@@ -325,6 +325,8 @@
     "winnersSubtitle": "Ganadores de categoría.",
     "lapChart": "Gráfico de vueltas",
     "pitStops": "Paradas en boxes",
+    "previousPage": "Página anterior",
+    "nextPage": "Página siguiente",
     "pitStopsSubtitle": "{count} paradas, por vuelta. Una parada WEC normal dura 1:10–1:35; las más largas suelen ser reparaciones o banderas rojas.",
     "resultsNotYet": "Resultados aún no disponibles",
     "resultsUpcoming": "Los horarios y resultados aparecerán al empezar el fin de semana.",

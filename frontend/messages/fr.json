@@ -325,6 +325,8 @@
     "winnersSubtitle": "Vainqueurs de catégorie.",
     "lapChart": "Graphique des tours",
     "pitStops": "Arrêts aux stands",
+    "previousPage": "Page précédente",
+    "nextPage": "Page suivante",
     "pitStopsSubtitle": "{count} arrêts, par tour. Un arrêt WEC normal dure 1 min 10 à 1 min 35 ; les plus longs correspondent souvent à des réparations ou drapeaux rouges.",
     "resultsNotYet": "Résultats pas encore disponibles",
     "resultsUpcoming": "Horaires et résultats apparaîtront au début du week-end.",

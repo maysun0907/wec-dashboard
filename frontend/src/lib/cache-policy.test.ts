@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
+  DAILY_REVALIDATE_SECONDS,
+  catalogRevalidateSeconds,
+  profileRevalidateSeconds,
+  scheduleRevalidateSeconds,
   eventDataRevalidateSeconds,
   isRaceWeek,
   OFF_WEEK_REVALIDATE_SECONDS,
@@ -30,13 +34,13 @@ describe("race-aware cache policy", () => {
     ).toBe(RACE_WEEK_REVALIDATE_SECONDS);
   });
 
-  it("uses hourly caches around appeals and daily caches for old archives", () => {
+  it("uses daily caches for distant races and weekly caches for archives", () => {
     expect(
       eventDataRevalidateSeconds(
         saoPaulo,
         new Date("2026-06-20T00:00:00Z"),
       ),
-    ).toBe(OFF_WEEK_REVALIDATE_SECONDS);
+    ).toBe(DAILY_REVALIDATE_SECONDS);
     expect(
       eventDataRevalidateSeconds(
         saoPaulo,
@@ -55,7 +59,7 @@ describe("race-aware cache policy", () => {
     ).toBe(RACE_WEEK_REVALIDATE_SECONDS);
   });
 
-  it("uses hourly current-season and daily completed-season caches", () => {
+  it("keeps standings hourly during appeals and archives weekly", () => {
     const future = { dateStart: "2026-09-06", dateEnd: "2026-09-06" };
     expect(
       seasonDataRevalidateSeconds(
@@ -69,6 +73,28 @@ describe("race-aware cache policy", () => {
         new Date("2027-07-21T00:00:00Z"),
       ),
     ).toBe(ARCHIVE_REVALIDATE_SECONDS);
+  });
+
+  it("does not give profile pages the hourly calendar or the weekly archive TTL", () => {
+    const now = new Date("2026-08-20T00:00:00Z");
+    expect(profileRevalidateSeconds([saoPaulo], now)).toBe(21_600);
+    expect(catalogRevalidateSeconds(null, now)).toBe(21_600);
+    expect(scheduleRevalidateSeconds(2026, now)).toBe(3600);
+    expect(catalogRevalidateSeconds(2024, now)).toBe(604_800);
+    expect(scheduleRevalidateSeconds(2024, now)).toBe(604_800);
+    expect(profileRevalidateSeconds([], now)).toBe(3600);
+    expect(profileRevalidateSeconds([saoPaulo], new Date("2027-03-01"))).toBe(604_800);
+  });
+
+  it("shortens off-week pages before the next active window, including cross-year seasons", () => {
+    const previous = { dateStart: "2025-12-20", dateEnd: "2025-12-20" };
+    const now = new Date("2026-07-05T22:00:00Z");
+    for (const choose of [profileRevalidateSeconds, seasonDataRevalidateSeconds]) {
+      expect(choose([previous, saoPaulo], now)).toBe(7140);
+      expect(choose([saoPaulo], new Date("2026-07-05T23:59:59Z"))).toBe(60);
+      expect(choose([saoPaulo], new Date("2026-07-06T00:00:00Z"))).toBe(60);
+      expect(choose([saoPaulo], new Date("2026-07-14T23:59:59Z"))).toBe(60);
+    }
   });
 
   it("falls back safely when schedule dates are invalid or absent", () => {

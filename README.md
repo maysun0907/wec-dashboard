@@ -69,10 +69,15 @@ LMP2 / LMGTE Pro / LMGTE Am).
   visit, then reused by URL. Language and season come from the URL; only
   entry points and compatibility redirects need Proxy. Comparison and
   simulator pages cache a common page per locale and season; only the
-  browser reads the shared-link selections. New comparison rows and lap
-  charts are fetched directly from Railway.
-  Result data revalidates in 60 s around an active weekend, 1 hr between
-  rounds and during the correction window, and 24 hr for older archives.
+  browser reads the shared-link selections. New comparison rows, lap
+  charts near the viewport and expanded pit logs come directly from
+  Railway. Pit visits are filtered by class before paging in sets of 50.
+  Race-week results, standings and profiles use a 60 s revalidation window.
+  For 120 days after the post-race grace period, corrections use hourly
+  result and standings checks and six-hour profile checks. Distant rounds
+  use at most a day, shortening before race week; older archives and share
+  images use a week. The sitemap retains a separate daily fallback.
+  These are demand-driven cache windows, not polling or collection intervals.
 - **`backend/`** — FastAPI 0.115, SQLAlchemy 2, Alembic, Postgres on
   Railway. Ingestion modules pull race data from Wikipedia, Al Kamel
   CSVs, fiawec.com, and the Internet Archive (for past-season images).

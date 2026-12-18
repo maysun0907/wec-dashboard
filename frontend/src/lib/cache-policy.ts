@@ -8,11 +8,21 @@
  */
 export const RACE_WEEK_REVALIDATE_SECONDS = 60;
 export const OFF_WEEK_REVALIDATE_SECONDS = 60 * 60;
-export const ARCHIVE_REVALIDATE_SECONDS = 24 * 60 * 60;
+export const DAILY_REVALIDATE_SECONDS = 24 * 60 * 60;
+export const ARCHIVE_REVALIDATE_SECONDS = 7 * DAILY_REVALIDATE_SECONDS;
+const PROFILE_REVALIDATE_SECONDS = 6 * 60 * 60;
 
 /** Schedule and roster edits have their own invalidation; don't consult the
  * active calendar just to determine the cache lifetime of an old roster. */
 export function catalogRevalidateSeconds(year?: number | null, now = new Date()): number {
+  return year != null && year < now.getUTCFullYear()
+    ? ARCHIVE_REVALIDATE_SECONDS
+    : PROFILE_REVALIDATE_SECONDS;
+}
+
+// Calendar pages show time-dependent race badges. Profile pages only use
+// the dates to select a cache interval, not to display live session state.
+export function scheduleRevalidateSeconds(year?: number | null, now = new Date()): number {
   return year != null && year < now.getUTCFullYear()
     ? ARCHIVE_REVALIDATE_SECONDS
     : OFF_WEEK_REVALIDATE_SECONDS;
@@ -54,16 +64,29 @@ export function eventDataRevalidateSeconds(
   event: RaceWindow,
   now: Date = new Date(),
 ): number {
+  return resultWindowSeconds(event, now.getTime(), OFF_WEEK_REVALIDATE_SECONDS);
+}
+
+function resultWindowSeconds(event: RaceWindow, timestamp: number, recentTtl: number): number {
   const window = eventWindow(event);
   if (!window) return OFF_WEEK_REVALIDATE_SECONDS;
-  if (isRaceWeek(event, now)) return RACE_WEEK_REVALIDATE_SECONDS;
+  if (timestamp < window.start) {
+    return beforeRaceWeek(window.start, timestamp, DAILY_REVALIDATE_SECONDS);
+  }
+  if (timestamp <= window.end) return RACE_WEEK_REVALIDATE_SECONDS;
   // Appeals can amend a finished race weeks later. Do not give a recent
   // final classification the same cache lifetime as an old archive.
-  if (now.getTime() <= window.end + CORRECTION_WINDOW_DAYS * DAY_MS) {
-    return OFF_WEEK_REVALIDATE_SECONDS;
-  }
-  if (now.getTime() > window.end) return ARCHIVE_REVALIDATE_SECONDS;
-  return OFF_WEEK_REVALIDATE_SECONDS;
+  return timestamp <= window.end + CORRECTION_WINDOW_DAYS * DAY_MS
+    ? recentTtl
+    : ARCHIVE_REVALIDATE_SECONDS;
+}
+
+// Shorten the final off-week cache before the boundary. Allow a minute for
+// background regeneration; never use zero (which opts out of ISR).
+function beforeRaceWeek(start: number, now: number, limit: number): number {
+  return Math.max(RACE_WEEK_REVALIDATE_SECONDS, Math.min(limit,
+    Math.floor((start - now) / 1000) - RACE_WEEK_REVALIDATE_SECONDS,
+  ));
 }
 
 /**
@@ -75,19 +98,17 @@ export function seasonDataRevalidateSeconds(
   events: readonly RaceWindow[],
   now: Date = new Date(),
 ): number {
-  if (events.some((event) => isRaceWeek(event, now))) {
-    return RACE_WEEK_REVALIDATE_SECONDS;
-  }
+  if (!events.length) return OFF_WEEK_REVALIDATE_SECONDS;
+  return Math.min(...events.map((event) => eventDataRevalidateSeconds(event, now)));
+}
 
-  const windows = events
-    .map(eventWindow)
-    .filter((window): window is { start: number; end: number } => window !== null);
-  if (
-    events.length > 0 && windows.length === events.length &&
-    windows.every((window) => now.getTime() > window.end + CORRECTION_WINDOW_DAYS * DAY_MS)
-  ) {
-    return ARCHIVE_REVALIDATE_SECONDS;
-  }
-
-  return OFF_WEEK_REVALIDATE_SECONDS;
+/** Profiles can reuse off-week data until the next six-hour source check.
+ * Keep official classification and standings on the shorter correction TTL. */
+export function profileRevalidateSeconds(
+  events: readonly RaceWindow[], now = new Date(),
+): number {
+  if (!events.length) return OFF_WEEK_REVALIDATE_SECONDS;
+  return Math.min(...events.map((event) =>
+    resultWindowSeconds(event, now.getTime(), PROFILE_REVALIDATE_SECONDS),
+  ));
 }

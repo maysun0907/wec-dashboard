@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/i18n/client-messages";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -39,6 +40,7 @@ import {
   RACE_CLASSES,
   sanitizeSessionSchedule,
   type EventStatus,
+  type Session,
   type SessionResult,
 } from "@/lib/api";
 import {
@@ -285,40 +287,41 @@ export async function RaceDetail({ id, sessionType }: { id: string; sessionType?
       )}
 
       {selectedSession ? (
-        <RaceSessionTabs
-          sessions={sessions.map((session) => ({
-            id: session.id,
-            type: session.type,
-            shortLabel: SESSION_LABELS_SHORT[session.type] ?? session.type,
-            label: SESSION_LABEL_KEYS[session.type]
-              ? t(SESSION_LABEL_KEYS[session.type]!)
-              : session.type,
-          }))}
-          selectedType={selectedSession.type}
-          ariaLabel={t("results")}
-        >
-          {selectedResults.length > 0 ? (
-            <SelectedSessionResults
-              eventId={event.id}
-              eventYear={seasonYear}
-              session={selectedSession}
-              rows={selectedResults}
-              revalidate={sessionRevalidate}
-              revision={revision}
-            />
-          ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>{t(selectedSession.resultStatus === "cancelled" ? "sessionCancelled" : "resultsNotYet")}</CardTitle>
-                <CardDescription>
-                  {selectedSession.resultStatus === "cancelled" ? t("qualifyingCancelledDescription") : status === "upcoming"
-                    ? t("resultsUpcoming")
-                    : t("resultsNoData")}
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          )}
-        </RaceSessionTabs>
+        <ClientMessages sections={["raceDetail"]}>
+          <RaceSessionTabs
+            sessions={sessions.map((session) => ({
+              id: session.id,
+              type: session.type,
+              shortLabel: SESSION_LABELS_SHORT[session.type] ?? session.type,
+              label: SESSION_LABEL_KEYS[session.type]
+                ? t(SESSION_LABEL_KEYS[session.type]!)
+                : session.type,
+            }))}
+            selectedType={selectedSession.type}
+            ariaLabel={t("results")}
+          >
+            {selectedResults.length > 0 ? (
+              <SelectedSessionResults
+                eventId={event.id}
+                session={selectedSession}
+                rows={selectedResults}
+                revalidate={sessionRevalidate}
+                revision={revision}
+              />
+            ) : (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t(selectedSession.resultStatus === "cancelled" ? "sessionCancelled" : "resultsNotYet")}</CardTitle>
+                  <CardDescription>
+                    {selectedSession.resultStatus === "cancelled" ? t("qualifyingCancelledDescription") : status === "upcoming"
+                      ? t("resultsUpcoming")
+                      : t("resultsNoData")}
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            )}
+          </RaceSessionTabs>
+        </ClientMessages>
       ) : (
         <Card>
           <CardHeader>
@@ -376,15 +379,13 @@ function StatusBadge({ status, label }: { status: EventStatus; label: string }) 
 
 function SelectedSessionResults({
   eventId,
-  eventYear,
   session,
   rows,
   revalidate,
   revision,
 }: {
   eventId: number;
-  eventYear: number;
-  session: { id: number; type: string; resultStatus?: string | null; resultSourceUrl?: string | null; resultsUpdatedAt?: string | null };
+  session: Session;
   rows: SessionResult[];
   revalidate: number;
   revision: string | null;
@@ -426,11 +427,12 @@ function SelectedSessionResults({
           </div>
           {session.resultStatus !== "live" && <SessionWinnersCard type={session.type} rows={rows} />}
           <ResultsCard label={label} type={session.type} rows={rows} />
-          <RaceLapChartLazy
-            sessionId={session.id}
-            revision={revision}
-          />
-          <PitStopsCard eventId={eventId} eventYear={eventYear} sessionId={session.id} revalidate={revalidate} revision={revision} />
+          {session.hasLapChart !== false && (
+            <RaceLapChartLazy sessionId={session.id} revision={revision} />
+          )}
+          {session.hasPitStops !== false && (
+            <PitStopsCard key={session.id} sessionId={session.id} revision={revision ?? session.resultsUpdatedAt} />
+          )}
         </>
       ) : isPractice && rows.length <= 3 ? (
         <PracticeFastestCard label={label} rows={rows} />

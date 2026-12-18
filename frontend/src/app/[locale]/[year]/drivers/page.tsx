@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/i18n/client-messages";
 import { getTranslations } from "next-intl/server";
 import {
   Card,
@@ -72,27 +73,29 @@ export default async function DriversPage({ params }: SeasonPageProps) {
         </PublicLink>
       </div>
 
-      <Tabs defaultValue={defaultTab}>
-        <TabsList>
+      <ClientMessages sections={["drivers"]}>
+        <Tabs defaultValue={defaultTab}>
+          <TabsList>
+            {presentClasses.map((c) => (
+              <TabsTrigger key={c} value={c}>
+                {raceClassLabel(c)} · {byClass[c].length}
+              </TabsTrigger>
+            ))}
+          </TabsList>
           {presentClasses.map((c) => (
-            <TabsTrigger key={c} value={c}>
-              {raceClassLabel(c)} · {byClass[c].length}
-            </TabsTrigger>
+            <TabsContent key={c} value={c} className="mt-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t("entriesHeading")}</CardTitle>
+                </CardHeader>
+                <CardContent className="px-0">
+                  <DriversTableFilter drivers={byClass[c]} />
+                </CardContent>
+              </Card>
+            </TabsContent>
           ))}
-        </TabsList>
-        {presentClasses.map((c) => (
-          <TabsContent key={c} value={c} className="mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>{t("entriesHeading")}</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <DriversTableFilter drivers={byClass[c]} />
-              </CardContent>
-            </Card>
-          </TabsContent>
-        ))}
-      </Tabs>
+        </Tabs>
+      </ClientMessages>
     </div>
   );
 }

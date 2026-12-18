@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { notFound } from "next/navigation";
 import { getCarModel, raceClassLabel } from "@/lib/api";
 import { OgCard, OG_SIZE, OG_CONTENT_TYPE } from "@/lib/og-card";
 import { loadOgResource } from "@/lib/og-data";
@@ -7,19 +8,15 @@ import { loadOgFonts } from "@/lib/og-fonts";
 export const alt = "WEC Dashboard - Car";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-// Cache the generated card instead of re-rendering it on every scrape.
-// A dynamic-param route needs force-static for the first request to a
-// given id to be cached at the CDN (revalidate alone isn't enough);
-// revalidate then sets the daily refresh window. The card only changes
-// when the underlying season data does.
+// Share a single card across locales. Data tags can expire it before the weekly fallback.
 export const dynamic = "force-static";
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 type Params = { slug: string };
 
 export default async function Image({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
-  const fonts = await loadOgFonts();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(slug)) notFound();
 
   // Always render the latest season here. Crawlers never carry the
   // season cookie, so reading it only forced this route dynamic and
@@ -27,12 +24,8 @@ export default async function Image({ params }: { params: Promise<Params> }) {
   const car = await loadOgResource(() =>
     getCarModel(slug, null, { revalidate }),
   );
-  if (car === null) {
-    return new ImageResponse(
-      <OgCard title="Car not found" tagline="WEC Dashboard" />,
-      { ...size, fonts },
-    );
-  }
+  if (car === null) notFound();
+  const fonts = await loadOgFonts();
 
   const primaryClass =
     car.teams.length > 0 ? raceClassLabel(car.teams[0].raceClass) : null;

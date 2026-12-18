@@ -7,6 +7,7 @@ import {
   getCarModel,
   getCircuit,
   getDriver,
+  getDrivers,
   getDriverStandings,
   getEvent,
   getEvents,
@@ -20,6 +21,7 @@ import {
   getSessionWeather,
   getSitemapSnapshot,
   getTeam,
+  getTeams,
   getUpcomingEvents,
   isApiNotFound,
   isPlausibleSessionTime,
@@ -219,22 +221,41 @@ describe("API cache overrides", () => {
     ).toEqual([86_400, 3_600]);
   });
 
-  it("keeps every dynamic OG resource on the route's daily cache window", async () => {
+  it("passes the weekly card cache window to every dynamic OG resource", async () => {
     const fetchMock = stubFetch();
-    const daily = { revalidate: 86_400 };
+    const weekly = { revalidate: 604_800 };
 
-    await getEvent(1, daily);
-    await getCircuit(2, daily);
-    await getDriver(3, null, daily);
-    await getTeam(4, null, daily);
-    await getManufacturer(5, null, daily);
-    await getCarModel("test-car", null, daily);
-    await getSessionResults(6, daily);
+    await getEvent(1, weekly);
+    await getCircuit(2, weekly);
+    await getDriver(3, null, weekly);
+    await getTeam(4, null, weekly);
+    await getManufacturer(5, null, weekly);
+    await getCarModel("test-car", null, weekly);
+    await getSessionResults(6, weekly);
 
     expect(fetchMock).toHaveBeenCalledTimes(7);
     expect(
       fetchMock.mock.calls.map(([, init]) => init?.next?.revalidate),
-    ).toEqual(Array(7).fill(86_400));
+    ).toEqual(Array(7).fill(604_800));
+  });
+
+  it("uses the requested revision in cancellable browser reads without a Next cache", async () => {
+    const fetchMock = stubFetch();
+    const { signal } = new AbortController();
+    await getPitStops(123, { signal, revision: "update+1" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/sessions\/123\/pit-stops\?revision=update%2B1$/), { signal },
+    );
+  });
+
+  it("does not fetch extra calendars for direct catalog reads or explicit overrides", async () => {
+    const fetchMock = stubFetch();
+    const { signal } = new AbortController();
+    await getDrivers(2025, { signal });
+    await getTeams(2025, { signal });
+    await getDrivers(2026, { revalidate: 60 });
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname))
+      .toEqual(["/api/v1/drivers", "/api/v1/teams", "/api/v1/drivers"]);
   });
 
   it("preserves backend status codes so only real 404s become not-found", async () => {
@@ -282,19 +303,18 @@ describe("API cache overrides", () => {
     await getRaceEventSnapshot(1);
     await getCircuit(9);
     await getAllTimeStats();
+    await getDrivers(2026);
+    await getTeams(2026);
 
     expect(
       fetchMock.mock.calls.map(([, init]) => init?.next?.revalidate),
     ).toEqual([
-      3_600,
-      60,
-      86_400,
-      60,
-      60,
-      3_600,
-      60,
-      3_600,
-      60,
+      21_600, 60,
+      604_800, 60, 60,
+      21_600, 60,
+      21_600, 60,
+      21_600, 60,
+      21_600, 60,
     ]);
   });
 
@@ -314,7 +334,7 @@ describe("API cache overrides", () => {
 
     expect(
       fetchMock.mock.calls.map(([, init]) => init?.next?.revalidate),
-    ).toEqual([86_400]);
+    ).toEqual([604_800]);
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/events\/999$/);
   });
 });

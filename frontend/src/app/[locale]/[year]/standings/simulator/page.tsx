@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ComparisonLoading } from "@/components/comparison-status";
@@ -33,8 +34,8 @@ export default async function SimulatorPage({ params }: SeasonPageProps) {
     hyperManufacturers,
     lmgt3Teams,
   ] = await Promise.all([
-    getDrivers(year),
-    getTeams(year),
+    getDrivers(year, { revalidate }),
+    getTeams(year, { revalidate }),
     getDriverStandings("HYPERCAR", year, { revalidate }),
     getDriverStandings("LMGT3", year, { revalidate }),
     getManufacturerStandings("HYPERCAR", year, { revalidate }),
@@ -60,24 +61,26 @@ export default async function SimulatorPage({ params }: SeasonPageProps) {
         description={t("description")}
       />
 
-      <Suspense fallback={<ComparisonLoading />}>
-        <ChampionshipSimulator
-          key={year}
-          events={events}
-          drivers={drivers}
-          teams={teams}
-          driversByClass={{
-            HYPERCAR: hyperDrivers,
-            LMP1: [],
-            LMP2: [],
-            LMGT3: lmgt3Drivers,
-            LMGTE_PRO: [],
-            LMGTE_AM: [],
-          }}
-          manufacturersByClass={{ HYPERCAR: hyperManufacturers }}
-          teamsByClass={{ LMGT3: lmgt3Teams }}
-        />
-      </Suspense>
+      <ClientMessages sections={["simulator"]}>
+        <Suspense fallback={<ComparisonLoading />}>
+          <ChampionshipSimulator
+            key={year}
+            events={events}
+            drivers={drivers}
+            teams={teams}
+            driversByClass={{
+              HYPERCAR: hyperDrivers,
+              LMP1: [],
+              LMP2: [],
+              LMGT3: lmgt3Drivers,
+              LMGTE_PRO: [],
+              LMGTE_AM: [],
+            }}
+            manufacturersByClass={{ HYPERCAR: hyperManufacturers }}
+            teamsByClass={{ LMGT3: lmgt3Teams }}
+          />
+        </Suspense>
+      </ClientMessages>
     </div>
   );
 }

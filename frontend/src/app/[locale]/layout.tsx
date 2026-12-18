@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Saira_Condensed } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { NextIntlClientProvider } from "next-intl";
-import { getMessages } from "next-intl/server";
+import { ClientMessages } from "@/i18n/client-messages";
 import { notFound } from "next/navigation";
 import { JsonLd, websiteSchema } from "@/lib/json-ld";
 import { siteUrl } from "@/lib/site-url";
@@ -16,9 +15,9 @@ export function generateStaticParams() {
   return [];
 }
 
-// Archive and editorial pages can be reused for a day. Reads of recent
+// Archive and editorial pages can be reused for a week. Reads of recent
 // calendars and live results lower the route TTL where needed.
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -145,7 +144,6 @@ export default async function RootLayout({
 }>) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const messages = await getMessages();
   return (
     <html
       lang={locale}
@@ -155,9 +153,7 @@ export default async function RootLayout({
         {API_ORIGIN && (
           <link rel="preconnect" href={API_ORIGIN} crossOrigin="anonymous" />
         )}
-        <NextIntlClientProvider locale={locale} messages={messages}>
-          {children}
-        </NextIntlClientProvider>
+        <ClientMessages>{children}</ClientMessages>
         <Analytics />
         <SpeedInsights />
         {/* Global WebSite entity for consistent brand attribution. */}
