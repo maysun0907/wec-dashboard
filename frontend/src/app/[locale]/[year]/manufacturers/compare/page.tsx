@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { ComparisonLoading } from "@/components/comparison-status";
@@ -32,9 +33,11 @@ export default async function ManufacturerComparePage({ params }: SeasonPageProp
         title={t("compareManufacturers")}
         description={t("compareManufacturersHypercarDesc")}
       />
-      <Suspense fallback={<ComparisonLoading />}>
-        <ManufacturerComparison standings={standings} progression={progression} />
-      </Suspense>
+      <ClientMessages sections={["manufacturers", "compare"]}>
+        <Suspense fallback={<ComparisonLoading />}>
+          <ManufacturerComparison standings={standings} progression={progression} />
+        </Suspense>
+      </ClientMessages>
     </div>
   );
 }

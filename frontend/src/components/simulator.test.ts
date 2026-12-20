@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { decodePicks, pointsFor, prunePicks, rankRows, updateRoundPick } from "./simulator";
+import { decodePicks, pointsFor, prunePicks, rankRows, simulateDrivers, updateRoundPick } from "./simulator";
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 describe("simulator input integrity", () => {
+  it("scores the race independently of the translated display name", () => {
+    const driver = { id: 1, name: "Driver", raceClass: "HYPERCAR", carNumber: "7" } as const;
+    const events = [
+      { id: 1, round: 1, name: "24 Hours of Le Mans", label: "ル・マン24時間" },
+      { id: 2, round: 2, name: "8 Hours of Bahrain", label: "8 Heures de Bahrain" },
+    ];
+    const picks = { 1: { p1: "7" }, 2: { p1: "7", pole: "7" } };
+    expect(simulateDrivers([], picks, [driver], events, "HYPERCAR")[0]?.delta).toBe(50 + 38 + 1);
+  });
+
   it("drops obsolete rounds and unknown entries from shared predictions", () => {
     const picks = decodePicks(encode({ h: { 1: ["51", "999", "", ""], 2: ["51", "", "", ""] } }))!;
     expect(prunePicks(picks, [{ id: 1 }], [{ raceClass: "HYPERCAR", carNumber: "51" }]).HYPERCAR)

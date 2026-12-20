@@ -13,7 +13,8 @@ type Props = {
    * LMP2 automatically on Le Mans / historical result pages without
    * presenting an empty selection for the rest of the current calendar. */
   classes: readonly RaceClass[];
-  children: ReactNode;
+  /** Client-rendered tables can filter before pagination instead of hiding rows. */
+  children: ReactNode | ((active: ActiveClass) => ReactNode);
   className?: string;
   defaultClass?: ActiveClass;
 };
@@ -43,11 +44,13 @@ export function RaceClassFilter({
       : "ALL",
   );
 
-  if (ordered.length < 2) return <>{children}</>;
+  const selected = active !== "ALL" && ordered.includes(active) ? active : "ALL";
+  const content = typeof children === "function" ? children(selected) : children;
+  if (ordered.length < 2) return <>{content}</>;
 
   return (
     <section
-      data-race-class-filter={active}
+      data-race-class-filter={selected}
       className={cn("space-y-3", className)}
       aria-label={t("classView")}
     >
@@ -61,10 +64,10 @@ export function RaceClassFilter({
           <button
             type="button"
             onClick={() => setActive("ALL")}
-            aria-pressed={active === "ALL"}
+            aria-pressed={selected === "ALL"}
             className={cn(
               "h-6 rounded-sm border px-2 text-[10px] font-bold tracking-[0.12em] uppercase transition-colors",
-              active === "ALL"
+              selected === "ALL"
                 ? "border-[var(--racing-red)]/70 bg-[var(--racing-red)]/15 text-foreground"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
             )}
@@ -76,10 +79,10 @@ export function RaceClassFilter({
               key={raceClass}
               type="button"
               onClick={() => setActive(raceClass)}
-              aria-pressed={active === raceClass}
+              aria-pressed={selected === raceClass}
               className={cn(
                 "rounded-sm border p-0.5 transition-colors",
-                active === raceClass
+                selected === raceClass
                   ? "border-[var(--racing-red)]/70 bg-[var(--racing-red)]/10"
                   : "border-transparent opacity-65 hover:border-border hover:opacity-100",
               )}
@@ -89,7 +92,7 @@ export function RaceClassFilter({
           ))}
         </div>
       </div>
-      {children}
+      {content}
     </section>
   );
 }

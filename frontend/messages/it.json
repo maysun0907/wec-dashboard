@@ -325,6 +325,8 @@
     "winnersSubtitle": "Vincitori di classe.",
     "lapChart": "Grafico giri",
     "pitStops": "Pit stop",
+    "previousPage": "Pagina precedente",
+    "nextPage": "Pagina successiva",
     "pitStopsSubtitle": "{count} soste, per giro. Una sosta normale WEC dura 1:10–1:35; soste più lunghe spesso indicano riparazioni o bandiera rossa.",
     "resultsNotYet": "Risultati non ancora disponibili",
     "resultsUpcoming": "Orari e risultati appariranno all’inizio del weekend.",

@@ -109,7 +109,7 @@ test("completed-season simulator and tool queries share a public ISR shell", asy
     const shared = await request.get(`${path}?${query}`);
     expect(base.ok(), path).toBe(true);
     expect(shared.headers()["x-nextjs-cache"], path).toBe("HIT");
-    expect(shared.headers()["cache-control"], path).toContain("s-maxage=86400");
+    expect(shared.headers()["cache-control"], path).toContain("s-maxage=604800,");
     expect(await base.text()).toBe(await shared.text());
   }
 });

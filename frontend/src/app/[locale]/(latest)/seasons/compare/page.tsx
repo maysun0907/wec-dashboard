@@ -1,3 +1,4 @@
+import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { ComparisonLoading } from "@/components/comparison-status";
@@ -24,9 +25,11 @@ export default async function SeasonComparePage() {
         ← {tStandings("title")}
       </PublicLink>
       <PageHeader eyebrow={t("sideBySide")} title={t("compareSeasons")} description={t("compareSeasonsDesc")} />
-      <Suspense fallback={<ComparisonLoading />}>
-        <SeasonComparison seasons={seasons} />
-      </Suspense>
+      <ClientMessages sections={["seasons", "standings"]}>
+        <Suspense fallback={<ComparisonLoading />}>
+          <SeasonComparison seasons={seasons} />
+        </Suspense>
+      </ClientMessages>
     </div>
   );
 }

@@ -17,6 +17,6 @@ test("season homes keep both French editions in the cross-year championship, acr
       // A round-grid link plus at least one winning class in its spotlight.
       expect(html.split(`href="/${locale}/races/${id}"`).length - 1).toBeGreaterThan(1);
     }
-    expect(home.headers()["cache-control"]).toContain("s-maxage=86400,");
+    expect(home.headers()["cache-control"]).toContain("s-maxage=604800,");
   }
 });

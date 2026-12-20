@@ -1,6 +1,7 @@
 import { parseISO } from "date-fns";
 import { CalendarDate } from "@/components/calendar-date";
 import Image from "next/image";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { localizeEvent } from "@/lib/locale-names";
@@ -38,7 +39,7 @@ import {
   SeasonNumbersStrip,
 } from "@/components/past-season-sections";
 import { ChampionProgressionMiniLazy } from "@/components/champion-progression-mini-lazy";
-import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
+import { previousPublishedSeason, requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { getSeasonRecap, leMansRounds } from "@/lib/season-recap";
 import {
@@ -55,6 +56,7 @@ import {
   getManufacturerStandings,
   getSessionByType,
   getSessionResults,
+  getSitemapSnapshot,
   getUpcomingEvents,
   isApiNotFound,
   isPlausibleSessionTime,
@@ -78,6 +80,24 @@ export default async function HomePage({ params }: SeasonPageProps) {
   const locale = isLocale(rawLocale) ? rawLocale : "en";
   const eventsRaw = await getEvents(year);
   const today = new Date();
+  if (eventsRaw.length === 0 && year === today.getUTCFullYear()) {
+    const { seasons } = await getSitemapSnapshot();
+    const published = previousPublishedSeason(year, seasons, today.getUTCFullYear());
+    if (published !== null) {
+      // Next 16 can emit duplicate Location headers on a cold ISR redirect.
+      // WebKit joins them into a broken URL. A native refresh also works
+      // without hydration; keep a visible link if refresh is disabled.
+      const href = `/${isLocale(rawLocale) ? rawLocale : "en"}/${published}`;
+      return (
+        <>
+          <meta httpEquiv="refresh" content={`0;url=${href}`} />
+          <Link href={href} prefetch={false} className="underline">
+            {tHome("overviewTitle", { year: published })}
+          </Link>
+        </>
+      );
+    }
+  }
   const seasonRevalidate = seasonDataRevalidateSeconds(eventsRaw, today);
   const events = eventsRaw.map((e) => localizeEvent(e, locale));
   const upcoming = getUpcomingEvents(events, 3, today);
@@ -91,7 +111,7 @@ export default async function HomePage({ params }: SeasonPageProps) {
       isPastSeason ? [] : getDriverStandings("LMGT3", year, {
         revalidate: seasonRevalidate,
       }),
-      getDrivers(year),
+      getDrivers(year, { revalidate: seasonRevalidate }),
       isPastSeason ? [] : getManufacturerStandings("HYPERCAR", year, {
         revalidate: seasonRevalidate,
       }),

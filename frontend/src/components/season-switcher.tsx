@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { track } from "@vercel/analytics";
-import { setSelectedSeason } from "@/app/_actions/season";
+import { rememberSeason } from "@/lib/landing-preferences";
 import {
   Select,
   SelectContent,
@@ -46,12 +46,8 @@ export function SeasonSwitcher({ seasons, selected }: Props) {
 
   function handleChange(next: string) {
     const year = next === LATEST_VALUE ? null : Number(next);
-    startTransition(async () => {
-      try {
-        await setSelectedSeason(year);
-      } catch {
-        // Old tabs can outlive a Server Action deployment. The URL still works.
-      }
+    startTransition(() => {
+      rememberSeason(year);
       const destinationYear = year ?? latest.year;
       const currentHref = `${pathname}${window.location.search}${window.location.hash}`;
       const nextHref = switchSeasonInPublicHref(

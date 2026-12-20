@@ -1,4 +1,82 @@
-# Reliability review — 2026-12-01
+# Reliability review — 2026-12-21
+
+## Rendering cost and data freshness
+
+- Compared local production builds on the same isolated database. For 45
+  requests (Le Mans, Monza, driver 135, 2026 standings and home in nine
+  languages), the November production revision `649c1e2` used 2.08 s of
+  Next process CPU on the first pass and 1.59 s on repeat. The new build
+  used 1.24 s and 0.10 s, with 45 misses then 45 hits. The intermediate
+  `6274f45` build used 1.61 s and 0.09 s in this run. These single-run
+  samples measure local rendering, **not Vercel billing**.
+- Kept full results and standings in the initial HTML, with compact row
+  data across the client boundary. Verified 1,549 rows, headings and links
+  against the previous build without JavaScript. English gzip HTML went
+  from 157,793 to 31,210 bytes for Le Mans and 49,867 to 25,456 for Monza
+  versus November. Deferred search and comparison charts. Changing
+  language and season now requires no action POSTs.
+- Checked all 6,246 sitemap URLs locally: HTTP 200, correct language,
+  canonical and 62,460 alternate links, then 6,246 cache hits on repeat.
+  Verified the 2018–19 season alias and simulated an empty new year in
+  Chromium, Firefox and WebKit. Six image families passed size, repeat
+  hit and invalid-ID checks.
+- Verified 109 race summaries, 63 lap charts and 7,420 pit visits in 18
+  logs. Simulated a lap and points correction: English and Korean results,
+  standings and the affected driver updated while an unrelated race,
+  archive, roster, rules and driver share image stayed cached. Race-week
+  pages retained their 60-second window. Restored the isolated data.
+- Checked 244,710 internal link occurrences for locale consistency and
+  followed all 4,761 distinct linked paths outside the sitemap locally.
+  All returned 200. Compared the displayed results of 436 sessions in nine
+  languages (123,804 rows) to the API; Fuji qualifying showed its recorded
+  cancellation. Checked 17,667 rows across all 450 standings tabs, including
+  positions, points and profile links. These comparisons verify presentation
+  against stored results, not independent adjudication of race sources.
+- Reproduced incorrect predictions in seven languages: the simulator read
+  translated race names as standard six-hour races. Score the original name,
+  translate only the label and omit unused roster fields. In nine locales a
+  shared prediction awarded 50 + 38 + 25 points for Le Mans, Bahrain and
+  Lone Star to the driver and manufacturer. The 2026 English simulator
+  shrank from 25,451 to 15,785 gzip bytes versus `1826b2c`.
+- Passed 212 frontend tests, 241 backend tests and 108 Playwright scenarios
+  (Chromium, Firefox, WebKit and mobile WebKit; no skips or retries).
+  Repeated the frontend workflow on Linux Node 22 and the production build
+  on Linux Node 24 locally. ESLint, type checks, Ruff, Bandit and the
+  production npm dependency audit passed.
+
+## Previous review — 2026-12-18
+
+## Race rendering and cache review
+
+- Compared local Next production builds against `df24c44` using the same
+  isolated PostgreSQL snapshot and API. English gzip HTML fell from 158,016
+  to 33,796 bytes for Le Mans, 49,631 to 27,179 for Monza, and 23,592 to
+  14,871 for driver 135. The first render of those three pages plus
+  2026 standings and the season home in all nine languages used 3.74 s
+  versus 1.24 s of local Next process CPU (45 cache misses per build,
+  followed by 45 hits). This single, race-heavy sample is **not** a
+  measurement or projection of Vercel usage.
+- Kept the classification in server HTML. Defer the two below-fold charts
+  until near the viewport and fetch the pit log directly on expansion.
+  Event summaries report availability without loading timing payloads.
+  Compared all 109 races and 7,420 visits to the local database, including
+  team IDs, classes, laps, order and durations. On a Korean mobile viewport,
+  the 37 Le Mans pages and 38 filtered pages matched all 1,841 stops twice
+  with one API request. All six share-card families returned 1200×630 PNGs,
+  reused a cached image and rejected malformed identifiers.
+- Exercised collector notifications locally. A corrected Monza lap and
+  championship points refreshed both English and Korean results, standings
+  and the driver profile. Unrelated archives and rules remained hits.
+  Simulating race week brought event, live, standings, roster, driver and
+  season home windows down to 60 s. An unchanged import queued no work.
+  Restored test values; no production data was changed. The notification
+  path requires configuration on both services and is not a TTL guarantee.
+- Passed 204 frontend tests, 241 backend tests (including Linux Python 3.11)
+  and 100 Playwright scenarios across Chromium, Firefox, desktop WebKit and
+  mobile WebKit. Repeated the new race scenarios twice per project. Production
+  build, type checks, ESLint, Ruff, Bandit and npm production audit passed.
+
+## Previous review — 2026-12-01
 
 ## Public rendering and discovery
 

@@ -12,14 +12,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { DriverComparePicker } from "@/components/driver-compare-picker";
-import { FormCompareChart, type FormSeries } from "@/components/form-compare-chart";
+import type { FormSeries } from "@/components/form-compare-chart";
 import { PublicLink } from "@/components/public-link";
 import { ComparisonStatus } from "@/components/comparison-status";
 import { useComparisonRows } from "@/components/use-comparison-rows";
-import {
-  ProgressionChart,
-  type Series as ProgressionSeries,
-} from "@/components/progression-chart";
+import { FormCompareChart, ProgressionChart } from "@/components/deferred-charts";
+import type { Series as ProgressionSeries } from "@/components/progression-chart";
 import {
   getDriverComparison,
   RACE_CLASSES,

@@ -322,6 +322,8 @@
     "winnersSubtitle": "Class winners.",
     "lapChart": "Lap chart",
     "pitStops": "Pit stops",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
     "pitStopsSubtitle": "{count} stops, sorted chronologically by lap. A normal WEC stop is 1m 10s – 1m 35s; longer rows are typically repairs or red-flag holds.",
     "resultsNotYet": "Results not yet available",
     "resultsUpcoming": "Session times and results will appear here once the weekend begins.",

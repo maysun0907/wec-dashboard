@@ -33,6 +33,7 @@ import {
   carSchema,
 } from "@/lib/json-ld";
 import { pageMetadataUrls } from "@/lib/page-metadata";
+import { isCarSlug } from "@/lib/public-routing";
 import { ogImagePath } from "@/lib/og-image-path";
 
 export function generateStaticParams() {
@@ -45,6 +46,7 @@ async function fetchCar(
   slug: string,
   year: number | null,
 ): Promise<CarModelDetail | null> {
+  if (!isCarSlug(slug)) return null;
   try {
     return await getCarModel(slug, year);
   } catch (error) {
@@ -58,6 +60,7 @@ export async function generateMetadata({
 }: Props): Promise<Metadata> {
   const { slug, year } = await params;
   const selectedYear = requireSeasonYear(year);
+  if (!isCarSlug(slug)) notFound();
   const rawLocale = await getLocale();
   const locale = isLocale(rawLocale) ? rawLocale : "en";
   const metadataYear = selectedYear;

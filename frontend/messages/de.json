@@ -325,6 +325,8 @@
     "winnersSubtitle": "Klassensieger.",
     "lapChart": "Rundendiagramm",
     "pitStops": "Boxenstopps",
+    "previousPage": "Vorherige Seite",
+    "nextPage": "Nächste Seite",
     "pitStopsSubtitle": "{count} Stopps, nach Runde. Normaler WEC-Stopp: 1:10–1:35; längere Stopps sind meist Reparaturen oder Rotphasen.",
     "resultsNotYet": "Ergebnisse noch nicht verfügbar",
     "resultsUpcoming": "Zeiten und Ergebnisse erscheinen zu Beginn des Wochenendes.",

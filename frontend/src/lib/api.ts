@@ -2,14 +2,17 @@ import { parseEventRevision } from "@/lib/event-revision";
 import { cache } from "react";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
+  DAILY_REVALIDATE_SECONDS,
   catalogRevalidateSeconds,
   eventDataRevalidateSeconds,
   isRaceWeek,
   OFF_WEEK_REVALIDATE_SECONDS,
-  seasonDataRevalidateSeconds,
+  profileRevalidateSeconds,
+  scheduleRevalidateSeconds,
 } from "@/lib/cache-policy";
 import {
   CAREER_CACHE_TAG,
+  PROFILE_CARD_CACHE_TAG,
   SEASONS_CACHE_TAG,
   SITEMAP_CACHE_TAG,
   catalogCacheTag,
@@ -89,6 +92,8 @@ export type Session = {
   resultStatus?: "live" | "completed" | "final" | "cancelled" | null;
   resultSourceUrl?: string | null;
   resultsUpdatedAt?: string | null;
+  hasLapChart?: boolean;
+  hasPitStops?: boolean;
 };
 
 export type EventDetail = Event & { sessions: Session[]; seasonYear?: number };
@@ -575,10 +580,8 @@ export type Season = {
 
 // --- Fetcher ---
 //
-// Cache windows are intentionally generous: ingestion runs hourly via
-// the Railway cron, so anything with a sub-hour revalidate either
-// matches the cron cadence (race weekends) or trades freshness for
-// edge-cache hit rate (detail pages users browse between weekends).
+// Time-sensitive results and the less volatile profile pages have distinct
+// fallback windows. Collector notifications can expire either one earlier.
 
 type FetchOpts = {
   revalidate?: number;
@@ -619,14 +622,14 @@ const readApi = cache(async (path: string, revalidate: number, tags: string): Pr
 });
 
 async function api<T>(path: string, opts: CacheOpts = {}): Promise<T> {
-  if (opts.signal) {
-    const response = await fetch(`${API_URL}${path}`, { signal: opts.signal });
-    if (!response.ok) throw new ApiError(path, response.status, response.statusText);
-    return response.json();
-  }
   const key = opts.revision
     ? `${path}${path.includes("?") ? "&" : "?"}revision=${encodeURIComponent(opts.revision)}`
     : path;
+  if (opts.signal) {
+    const response = await fetch(`${API_URL}${key}`, { signal: opts.signal });
+    if (!response.ok) throw new ApiError(path, response.status, response.statusText);
+    return response.json();
+  }
   return readApi(key, opts.revalidate ?? 300, opts.tags?.join(",") ?? "") as Promise<T>;
 }
 
@@ -638,9 +641,8 @@ function withYear(path: string, year?: number | null): string {
 }
 
 /**
- * Resolve a volatility window from the cached season schedule. The schedule
- * lookup is shared for an hour and is lightweight; unique entity detail URLs
- * can then stay hot off-week while still dropping to 60 seconds on race week.
+ * The schedule read must not cap every profile page at the calendar's
+ * hourly TTL. Dates are still checked on every regeneration.
  * If the schedule source is unavailable, retain the endpoint's old fallback.
  */
 async function raceAwareRevalidate(
@@ -648,8 +650,8 @@ async function raceAwareRevalidate(
   fallback: number,
 ): Promise<number> {
   try {
-    const events = await getEvents(year);
-    return seasonDataRevalidateSeconds(events);
+    const events = await getEvents(year, { revalidate: catalogRevalidateSeconds(year) });
+    return profileRevalidateSeconds(events);
   } catch {
     return fallback;
   }
@@ -661,6 +663,17 @@ function catalogOpts(year?: number | null, opts: FetchOpts = {}): CacheOpts {
     revalidate: opts.revalidate ?? catalogRevalidateSeconds(year),
     tags: [catalogCacheTag(year)],
   };
+}
+
+// Race-week guest entries should appear as quickly as their classification.
+// Client-side search and comparison already read Railway directly and do not
+// need an additional calendar request.
+async function roster<T>(path: string, year?: number | null, opts: FetchOpts = {}) {
+  if (opts.signal || typeof window !== "undefined" || opts.revalidate !== undefined) {
+    return api<T>(withYear(path, year), catalogOpts(year, opts));
+  }
+  const revalidate = await raceAwareRevalidate(year, 3600);
+  return api<T>(withYear(path, year), catalogOpts(year, { ...opts, revalidate }));
 }
 
 function seasonOpts(year: number | null | undefined, opts: FetchOpts): CacheOpts {
@@ -689,7 +702,7 @@ export type SitemapSnapshot = {
 // Discovery has a distinct URL and tag: race-week fetches never shorten its TTL.
 export const getSitemapSnapshot = () =>
   api<SitemapSnapshot>("/api/v1/seasons/sitemap", {
-    revalidate: ARCHIVE_REVALIDATE_SECONDS, tags: [SITEMAP_CACHE_TAG],
+    revalidate: DAILY_REVALIDATE_SECONDS, tags: [SITEMAP_CACHE_TAG],
   });
 
 // --- Endpoints ---
@@ -709,14 +722,25 @@ export const getAllTimeStats = async (opts: FetchOpts = {}) =>
 export const getCircuits = (year?: number | null, opts: FetchOpts = {}) =>
   api<Circuit[]>(withYear("/api/v1/circuits", year), catalogOpts(year, opts));
 
-export const getCircuit = async (id: number, opts: FetchOpts = {}) =>
-  api<CircuitDetail>(`/api/v1/circuits/${id}`, {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(null, 3600)),
-    tags: [CAREER_CACHE_TAG],
-  });
+type ProfileOpts = FetchOpts & { cardOnly?: boolean };
+
+// Share cards only display catalog fields, never results or points. Keep the
+// card read on a separate cache key: Next shares fetches by URL, not by tag.
+async function profileRead<T>(path: string, opts: ProfileOpts, tags: string[], year?: number | null) {
+  if (opts.cardOnly) {
+    return api<T>(path, {
+      revision: "profile-card-v1", revalidate: ARCHIVE_REVALIDATE_SECONDS,
+      tags: [PROFILE_CARD_CACHE_TAG],
+    });
+  }
+  return api<T>(path, { tags, revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)) });
+}
+
+export const getCircuit = (id: number, opts: ProfileOpts = {}) =>
+  profileRead<CircuitDetail>(`/api/v1/circuits/${id}`, opts, [CAREER_CACHE_TAG]);
 
 export const getDrivers = (year?: number | null, opts: FetchOpts = {}) =>
-  api<DriverEntry[]>(withYear("/api/v1/drivers", year), catalogOpts(year, opts));
+  roster<DriverEntry[]>("/api/v1/drivers", year, opts);
 
 export const getDriverComparison = (
   id: number, raceClass: RaceClass, year: number, signal: AbortSignal,
@@ -724,53 +748,40 @@ export const getDriverComparison = (
   withYear(`/api/v1/drivers/${id}/comparison?raceClass=${raceClass}`, year), { signal },
 );
 
-// Result-derived detail pages follow the season schedule: one minute around
-// a race weekend, one hour between rounds, and one day for finished seasons.
-export const getDriver = async (
+// Result-derived profiles still refresh every minute around a race weekend.
+export const getDriver = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
 export const getTeams = (year?: number | null, opts: FetchOpts = {}) =>
-  api<TeamEntry[]>(withYear("/api/v1/teams", year), catalogOpts(year, opts));
+  roster<TeamEntry[]>("/api/v1/teams", year, opts);
 
-export const getTeam = async (
+export const getTeam = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
-export const getManufacturer = async (
+export const getManufacturer = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<ManufacturerDetail>(withYear(`/api/v1/manufacturers/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<ManufacturerDetail>(withYear(`/api/v1/manufacturers/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
-export const getCarModels = (year?: number | null) =>
-  api<CarModelSummary[]>(withYear("/api/v1/cars", year), catalogOpts(year));
+export const getCarModels = (year?: number | null, opts: FetchOpts = {}) =>
+  roster<CarModelSummary[]>("/api/v1/cars", year, opts);
 
-export const getCarModel = async (
+export const getCarModel = (
   slug: string,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<CarModelDetail>(withYear(`/api/v1/cars/${slug}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [catalogCacheTag(year), seasonCacheTag(year)],
-  });
+  profileRead<CarModelDetail>(withYear(`/api/v1/cars/${slug}`, year), opts, [catalogCacheTag(year), seasonCacheTag(year)], year);
 
 export type BopRow = {
   carModelId: number;
@@ -796,7 +807,9 @@ export const getBop = (year?: number | null) =>
 // This shared schedule snapshot is lightweight and also drives race-window
 // selection for the result endpoints below.
 export const getEvents = (year?: number | null, opts: FetchOpts = {}) =>
-  api<Event[]>(withYear("/api/v1/events", year), catalogOpts(year, opts));
+  api<Event[]>(withYear("/api/v1/events", year), catalogOpts(year, {
+    revalidate: scheduleRevalidateSeconds(year), ...opts,
+  }));
 
 export const getEvent = (id: number, opts: FetchOpts = {}) =>
   api<EventDetail>(`/api/v1/events/${id}`, {
@@ -888,7 +901,7 @@ export type SessionWeather = {
 export const getSessionWeather = (sessionId: number, opts: FetchOpts = {}) =>
   api<SessionWeather>(`/api/v1/sessions/${sessionId}/weather`, sessionOpts(opts, 600));
 
-// Race-aware pages pass 60/3600/86400 explicitly. Five minutes remains a
+// Race-aware pages pass an explicit interval. Five minutes remains a
 // conservative fallback for standalone consumers without a season schedule.
 export const getDriverStandings = (
   raceClass?: RaceClass,

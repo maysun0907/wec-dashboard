@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import type { ComponentProps } from "react";
+import { NearViewport } from "./near-viewport";
 
 import type { RaceLapChart } from "@/components/race-lap-chart";
 import {
@@ -41,5 +42,9 @@ const Chart = dynamic(
 export function RaceLapChartLazy(
   props: ComponentProps<typeof RaceLapChart>,
 ) {
-  return <Chart {...props} />;
+  return (
+    <NearViewport fallback={<RaceLapChartFallback />}>
+      <Chart {...props} />
+    </NearViewport>
+  );
 }

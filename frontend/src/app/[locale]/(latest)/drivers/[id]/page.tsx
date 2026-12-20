@@ -27,7 +27,7 @@ import { DriverPhoto } from "@/components/driver-photo";
 import { localDriverImage } from "@/lib/driver-image";
 import { CarModelLink, Dash, TeamLink } from "@/components/entity-link";
 import { Flag } from "@/components/flag";
-import { FormChart } from "@/components/form-chart";
+import { FormChart } from "@/components/deferred-charts";
 import { PublicLink } from "@/components/public-link";
 import {
   describeRounds,

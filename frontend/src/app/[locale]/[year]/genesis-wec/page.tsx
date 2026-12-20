@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: SeasonPageProps) {
   const events = await getEvents(year);
   const revalidate = seasonDataRevalidateSeconds(events);
   const [drivers, standings] = await Promise.all([
-    getDrivers(year),
+    getDrivers(year, { revalidate }),
     getManufacturerStandings("HYPERCAR", year, { revalidate }),
   ]);
   const hasPublishedEntry = buildGenesisTracker(drivers, standings) !== null;
@@ -48,9 +48,9 @@ export default async function GenesisWecPage({ params }: SeasonPageProps) {
   const events = await getEvents(year);
   const revalidate = seasonDataRevalidateSeconds(events);
   const [drivers, teams, cars, manufacturerStandings] = await Promise.all([
-    getDrivers(year),
-    getTeams(year),
-    getCarModels(year),
+    getDrivers(year, { revalidate }),
+    getTeams(year, { revalidate }),
+    getCarModels(year, { revalidate }),
     getManufacturerStandings("HYPERCAR", year, { revalidate }),
   ]);
   const tracker = buildGenesisTracker(drivers, manufacturerStandings);

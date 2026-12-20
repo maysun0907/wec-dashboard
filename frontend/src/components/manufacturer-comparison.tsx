@@ -11,10 +11,8 @@ import {
 } from "@/components/ui/card";
 import { ManufacturerComparePicker } from "@/components/manufacturer-compare-picker";
 import { PublicLink } from "@/components/public-link";
-import {
-  ProgressionChart,
-  type Series as ProgressionSeries,
-} from "@/components/progression-chart";
+import { ProgressionChart } from "@/components/deferred-charts";
+import type { Series as ProgressionSeries } from "@/components/progression-chart";
 import type { ManufacturerProgression, StandingManufacturer } from "@/lib/api";
 import { MAX_ENTITIES, readToolIds } from "@/lib/tool-query";
 

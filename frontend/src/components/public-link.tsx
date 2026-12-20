@@ -5,12 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale } from "next-intl";
 
-import {
-  buildPublicPath,
-  getDefaultSeasonYear,
-  localeOrDefault,
-  parsePublicPath,
-} from "@/lib/public-routing";
+import { localizedLinkHref, localeOrDefault } from "@/lib/public-routing";
 
 type Props = ComponentProps<typeof Link> & {
   /** Used when linking from a locale-only page to a season-scoped page. */
@@ -26,17 +21,9 @@ export function PublicLink({ href, seasonYear, ...props }: Props) {
   const currentPathname = usePathname();
   const locale = localeOrDefault(useLocale());
 
-  let publicHref = href;
-  if (typeof href === "string" && href.startsWith("/") && !href.startsWith("//")) {
-    const url = new URL(href, "https://www.wecdash.com");
-    const currentRoute = parsePublicPath(currentPathname);
-    const year =
-      currentRoute?.year ?? seasonYear ?? getDefaultSeasonYear();
-    const localizedPath = buildPublicPath(url.pathname, locale, year);
-    if (localizedPath) {
-      publicHref = `${localizedPath}${url.search}${url.hash}`;
-    }
-  }
+  const publicHref = typeof href === "string"
+    ? localizedLinkHref(href, locale, currentPathname, seasonYear)
+    : href;
 
   // Tables can expose hundreds of detail links. Do not render their server
   // components speculatively just because they enter the viewport.

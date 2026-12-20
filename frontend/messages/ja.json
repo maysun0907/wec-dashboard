@@ -325,6 +325,8 @@
     "winnersSubtitle": "クラス優勝者。",
     "lapChart": "ラップチャート",
     "pitStops": "ピットストップ",
+    "previousPage": "前のページ",
+    "nextPage": "次のページ",
     "pitStopsSubtitle": "{count}回、周回順。通常のWECピットは1分10秒～1分35秒。長い停止は修理や赤旗待機の場合があります。",
     "resultsNotYet": "結果はまだありません",
     "resultsUpcoming": "週末の開始後にセッション時刻と結果を掲載します。",

@@ -1,7 +1,8 @@
 from hashlib import sha256
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import exists
+from sqlalchemy.orm import Session, defer, joinedload
 
 from app import models, schemas
 from app.db import get_db
@@ -62,12 +63,20 @@ def get_event(event_id: int, db: Session = Depends(get_db)) -> schemas.EventDeta
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    sessions = (
-        db.query(models.Session)
-        .filter(models.Session.event_id == event_id)
+    # Two availability flags let the browser skip empty panels without
+    # transferring the chart or materializing every pit stop during SSR.
+    session = models.Session
+    rows = (
+        db.query(
+            session.id, session.type, session.start_time, session.result_status,
+            session.result_source_url, session.results_updated_at,
+            session.lap_chart_json.is_not(None).label("has_lap_chart"),
+            exists().where(models.PitStopEvent.session_id == session.id).label("has_pit_stops"),
+        )
+        .filter(session.event_id == event_id)
         .all()
     )
-    sessions.sort(key=lambda s: _SESSION_ORDER.get(s.type, 99))
+    rows.sort(key=lambda s: _SESSION_ORDER.get(s.type, 99))
     return schemas.EventDetailOut(
         id=event.id,
         season_year=event.season.year,
@@ -78,7 +87,7 @@ def get_event(event_id: int, db: Session = Depends(get_db)) -> schemas.EventDeta
         format=event.format,
         poster_url=event.poster_url,
         circuit=schemas.CircuitOut.model_validate(event.circuit),
-        sessions=[schemas.SessionOut.model_validate(s) for s in sessions],
+        sessions=[schemas.SessionOut.model_validate(s) for s in rows],
     )
 
 
@@ -100,7 +109,7 @@ def event_revision(event_id: int, response: Response) -> dict[str, str]:
 def session_results(
     session_id: int, db: Session = Depends(get_db)
 ) -> list[schemas.SessionResultOut]:
-    session = db.get(models.Session, session_id)
+    session = db.get(models.Session, session_id, options=[defer(models.Session.lap_chart_json)])
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
 
@@ -232,7 +241,7 @@ def session_weather(
     hides the badge; we deliberately do *not* trigger a live CSV
     fetch here because the race-detail page renders five of these in
     parallel and any single 1-3 s upstream call drags the whole tab."""
-    session = db.get(models.Session, session_id)
+    session = db.get(models.Session, session_id, options=[defer(models.Session.lap_chart_json)])
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.air_temp_c is None and session.track_temp_c is None and not session.rain:
@@ -288,17 +297,19 @@ def session_pit_stops(
 ) -> list[schemas.PitStopOut]:
     """Pit visits for a race session, sorted by lap. Empty when the
     session isn't a race or ingestion hasn't run yet."""
-    session = db.get(models.Session, session_id)
-    if session is None:
+    if db.query(models.Session.id).filter(models.Session.id == session_id).scalar() is None:
         raise HTTPException(status_code=404, detail="Session not found")
 
     rows = (
         db.query(
-            models.PitStopEvent,
-            models.Car,
-            models.Team,
-            models.RaceClass,
+            models.PitStopEvent.lap_number,
+            models.PitStopEvent.duration_ms,
+            models.Car.number,
+            models.Team.name,
+            models.Team.id,
+            models.RaceClass.name,
         )
+        .select_from(models.PitStopEvent)
         .join(models.Car, models.PitStopEvent.car_id == models.Car.id)
         .join(models.Team, models.Car.team_id == models.Team.id)
         .join(models.RaceClass, models.Car.race_class_id == models.RaceClass.id)
@@ -307,17 +318,18 @@ def session_pit_stops(
             models.PitStopEvent.lap_number,
             models.Car.race_class_id,
             models.Car.number,
+            models.PitStopEvent.id,
         )
         .all()
     )
     return [
         schemas.PitStopOut(
-            car_number=car.number,
-            team=team.name,
-            team_id=team.id,
-            race_class=rc.name,
-            lap=ps.lap_number,
-            duration_ms=ps.duration_ms,
+            car_number=number,
+            team=team,
+            team_id=team_id,
+            race_class=race_class,
+            lap=lap,
+            duration_ms=duration,
         )
-        for ps, car, team, rc in rows
+        for lap, duration, number, team, team_id, race_class in rows
     ]

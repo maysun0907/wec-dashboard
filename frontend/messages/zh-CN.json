@@ -325,6 +325,8 @@
     "winnersSubtitle": "组别冠军。",
     "lapChart": "逐圈图表",
     "pitStops": "进站",
+    "previousPage": "上一页",
+    "nextPage": "下一页",
     "pitStopsSubtitle": "{count}次进站，按圈数排序。常规WEC进站约1分10秒至1分35秒，较长停留通常涉及维修或红旗。",
     "resultsNotYet": "结果尚未公布",
     "resultsUpcoming": "比赛周末开始后将在此显示场次时间及结果。",

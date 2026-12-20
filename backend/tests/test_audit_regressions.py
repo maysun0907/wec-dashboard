@@ -265,6 +265,39 @@ def test_current_leader_is_not_a_champion(db):
     assert _championship_titles(db, "drivers") == []
 
 
+def test_session_reads_skip_chart_and_keep_ordered_pit_stops(db):
+    from app.routers.events import get_event, session_pit_stops, session_results, session_weather
+
+    fixture_rows(db)
+    race, other = db.query(models.Session).order_by(models.Session.id).all()
+    car = db.query(models.Car).one()
+    session_id, event_id, other_id, team_id = race.id, race.event_id, other.id, car.team_id
+    for lap, duration in [(18, None), (5, 72000), (5, 82000)]:
+        db.add(models.PitStopEvent(session_id=session_id, car_id=car.id, lap_number=lap, duration_ms=duration))
+    db.commit()
+    db.expunge_all()
+    reads = []
+    event.listen(db.get_bind(), "before_cursor_execute", lambda conn, cur, sql, *args: reads.append(sql))
+    summary = get_event(event_id, db).sessions[0]
+    assert summary.id == session_id
+    assert summary.has_pit_stops and not summary.has_lap_chart
+    assert session_results(session_id, db)[0].car_number == "1"
+    assert session_weather(session_id, db).air_temp_c is None
+    stops = session_pit_stops(session_id, db)
+    assert [(s.lap, s.duration_ms) for s in stops] == [(5, 72000), (5, 82000), (18, None)]
+    assert all((s.team_id, s.team, s.car_number, s.race_class) == (team_id, "Team", "1", "HYPERCAR") for s in stops)
+    assert session_pit_stops(other_id, db) == []
+    with pytest.raises(HTTPException) as exc:
+        session_pit_stops(99999, db)
+    assert exc.value.status_code == 404
+    assert not any("lap_chart_json" in sql.replace("lap_chart_json IS NOT NULL", "") for sql in reads)
+    other = db.get(models.Session, other_id)
+    other.lap_chart_json = "{}"
+    db.flush()
+    summary = get_event(other.event_id, db).sessions[0]
+    assert summary.has_lap_chart and not summary.has_pit_stops
+
+
 def test_missing_lap_chart_does_not_fetch_or_write(db, monkeypatch):
     fixture_rows(db)
     race = db.query(models.Session).first()
