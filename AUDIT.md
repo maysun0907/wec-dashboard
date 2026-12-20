@@ -25,9 +25,24 @@
   standings and the affected driver updated while an unrelated race,
   archive, roster, rules and driver share image stayed cached. Race-week
   pages retained their 60-second window. Restored the isolated data.
-- Passed 211 frontend tests, 241 backend tests and 104 browser scenarios.
-  Production build, ESLint, type checks, Ruff, Bandit and the production
-  npm dependency audit passed.
+- Checked 244,710 internal link occurrences for locale consistency and
+  followed all 4,761 distinct linked paths outside the sitemap locally.
+  All returned 200. Compared the displayed results of 436 sessions in nine
+  languages (123,804 rows) to the API; Fuji qualifying showed its recorded
+  cancellation. Checked 17,667 rows across all 450 standings tabs, including
+  positions, points and profile links. These comparisons verify presentation
+  against stored results, not independent adjudication of race sources.
+- Reproduced incorrect predictions in seven languages: the simulator read
+  translated race names as standard six-hour races. Score the original name,
+  translate only the label and omit unused roster fields. In nine locales a
+  shared prediction awarded 50 + 38 + 25 points for Le Mans, Bahrain and
+  Lone Star to the driver and manufacturer. The 2026 English simulator
+  shrank from 25,451 to 15,785 gzip bytes versus `1826b2c`.
+- Passed 212 frontend tests, 241 backend tests and 108 Playwright scenarios
+  (Chromium, Firefox, WebKit and mobile WebKit; no skips or retries).
+  Repeated the frontend workflow on Linux Node 22 and the production build
+  on Linux Node 24 locally. ESLint, type checks, Ruff, Bandit and the
+  production npm dependency audit passed.
 
 ## Previous review — 2026-12-18
 
