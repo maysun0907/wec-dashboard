@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { track } from "@vercel/analytics";
 import { Globe } from "lucide-react";
-import { setLocale } from "@/i18n/actions";
+import { rememberLocale } from "@/lib/landing-preferences";
 import { LOCALES, LANGUAGE_NAMES, isLocale } from "@/i18n/config";
 import { getDefaultSeasonYear, switchLocaleInPublicHref } from "@/lib/public-routing";
 
@@ -28,13 +28,8 @@ export function LocaleSwitcher() {
         onChange={(event) => {
           const locale = event.target.value;
           if (!isLocale(locale) || locale === current) return;
-          startTransition(async () => {
-            try {
-              await setLocale(locale);
-            } catch {
-              // An old tab can outlive its Server Action deployment. The
-              // explicit locale URL still works even if preference saving fails.
-            }
+          startTransition(() => {
+            rememberLocale(locale);
             const href = `${pathname}${window.location.search}${window.location.hash}`;
             track("Locale Changed", { from: current, to: locale });
             // A locale changes the root provider and html lang. A document

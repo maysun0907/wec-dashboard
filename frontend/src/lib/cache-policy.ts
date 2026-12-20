@@ -10,22 +10,34 @@ export const RACE_WEEK_REVALIDATE_SECONDS = 60;
 export const OFF_WEEK_REVALIDATE_SECONDS = 60 * 60;
 export const DAILY_REVALIDATE_SECONDS = 24 * 60 * 60;
 export const ARCHIVE_REVALIDATE_SECONDS = 7 * DAILY_REVALIDATE_SECONDS;
-const PROFILE_REVALIDATE_SECONDS = 6 * 60 * 60;
+const SOURCE_CHECK_SECONDS = 6 * OFF_WEEK_REVALIDATE_SECONDS;
+
+// Only extend fallback windows on servers accepting collector notifications.
+// Race week, missing schedules and invalid dates keep their shorter fallbacks.
+function hasCollectorNotifications(): boolean {
+  return (process.env.CACHE_REVALIDATION_SECRET?.length ?? 0) >= 32;
+}
+
+function profileFallback(): number {
+  return hasCollectorNotifications() ? DAILY_REVALIDATE_SECONDS : SOURCE_CHECK_SECONDS;
+}
 
 /** Schedule and roster edits have their own invalidation; don't consult the
  * active calendar just to determine the cache lifetime of an old roster. */
 export function catalogRevalidateSeconds(year?: number | null, now = new Date()): number {
   return year != null && year < now.getUTCFullYear()
     ? ARCHIVE_REVALIDATE_SECONDS
-    : PROFILE_REVALIDATE_SECONDS;
+    : profileFallback();
 }
 
 // Calendar pages show time-dependent race badges. Profile pages only use
 // the dates to select a cache interval, not to display live session state.
 export function scheduleRevalidateSeconds(year?: number | null, now = new Date()): number {
-  return year != null && year < now.getUTCFullYear()
-    ? ARCHIVE_REVALIDATE_SECONDS
-    : OFF_WEEK_REVALIDATE_SECONDS;
+  if (year != null && year < now.getUTCFullYear()) return ARCHIVE_REVALIDATE_SECONDS;
+  if (!hasCollectorNotifications()) return OFF_WEEK_REVALIDATE_SECONDS;
+  // Upcoming / live / completed badges change at UTC midnight without a write.
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return beforeBoundary(midnight, now.getTime(), SOURCE_CHECK_SECONDS);
 }
 
 const RACE_WEEK_LEAD_DAYS = 6;
@@ -64,14 +76,16 @@ export function eventDataRevalidateSeconds(
   event: RaceWindow,
   now: Date = new Date(),
 ): number {
-  return resultWindowSeconds(event, now.getTime(), OFF_WEEK_REVALIDATE_SECONDS);
+  return resultWindowSeconds(event, now.getTime(),
+    hasCollectorNotifications() ? SOURCE_CHECK_SECONDS : OFF_WEEK_REVALIDATE_SECONDS,
+  );
 }
 
 function resultWindowSeconds(event: RaceWindow, timestamp: number, recentTtl: number): number {
   const window = eventWindow(event);
   if (!window) return OFF_WEEK_REVALIDATE_SECONDS;
   if (timestamp < window.start) {
-    return beforeRaceWeek(window.start, timestamp, DAILY_REVALIDATE_SECONDS);
+    return beforeBoundary(window.start, timestamp, DAILY_REVALIDATE_SECONDS);
   }
   if (timestamp <= window.end) return RACE_WEEK_REVALIDATE_SECONDS;
   // Appeals can amend a finished race weeks later. Do not give a recent
@@ -83,7 +97,7 @@ function resultWindowSeconds(event: RaceWindow, timestamp: number, recentTtl: nu
 
 // Shorten the final off-week cache before the boundary. Allow a minute for
 // background regeneration; never use zero (which opts out of ISR).
-function beforeRaceWeek(start: number, now: number, limit: number): number {
+function beforeBoundary(start: number, now: number, limit: number): number {
   return Math.max(RACE_WEEK_REVALIDATE_SECONDS, Math.min(limit,
     Math.floor((start - now) / 1000) - RACE_WEEK_REVALIDATE_SECONDS,
   ));
@@ -102,13 +116,13 @@ export function seasonDataRevalidateSeconds(
   return Math.min(...events.map((event) => eventDataRevalidateSeconds(event, now)));
 }
 
-/** Profiles can reuse off-week data until the next six-hour source check.
- * Keep official classification and standings on the shorter correction TTL. */
+/** Profiles can be reused longer than official results and standings. */
 export function profileRevalidateSeconds(
   events: readonly RaceWindow[], now = new Date(),
 ): number {
   if (!events.length) return OFF_WEEK_REVALIDATE_SECONDS;
+  const fallback = profileFallback();
   return Math.min(...events.map((event) =>
-    resultWindowSeconds(event, now.getTime(), PROFILE_REVALIDATE_SECONDS),
+    resultWindowSeconds(event, now.getTime(), fallback),
   ));
 }

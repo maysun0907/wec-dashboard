@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
+import { isCarSlug } from "@/lib/public-routing";
 import { getCarModel, raceClassLabel } from "@/lib/api";
 import { OgCard, OG_SIZE, OG_CONTENT_TYPE } from "@/lib/og-card";
 import { loadOgResource } from "@/lib/og-data";
@@ -16,13 +17,13 @@ type Params = { slug: string };
 
 export default async function Image({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
-  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(slug)) notFound();
+  if (!isCarSlug(slug)) notFound();
 
   // Always render the latest season here. Crawlers never carry the
   // season cookie, so reading it only forced this route dynamic and
   // defeated CDN caching of the generated card.
   const car = await loadOgResource(() =>
-    getCarModel(slug, null, { revalidate }),
+    getCarModel(slug, null, { cardOnly: true }),
   );
   if (car === null) notFound();
   const fonts = await loadOgFonts();

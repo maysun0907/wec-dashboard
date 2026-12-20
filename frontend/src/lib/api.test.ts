@@ -35,6 +35,7 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("race class catalogue", () => {
@@ -221,7 +222,25 @@ describe("API cache overrides", () => {
     ).toEqual([86_400, 3_600]);
   });
 
-  it("passes the weekly card cache window to every dynamic OG resource", async () => {
+  it("keeps catalog share cards separate from the results cache", async () => {
+    const fetchMock = stubFetch();
+    const card = { cardOnly: true };
+    await getDriver(3, null, card);
+    await getManufacturer(5, null, card);
+    await getCarModel("test-car", null, card);
+    await getTeam(4, null, card);
+    await getCircuit(2, card);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    for (const [url, opts] of fetchMock.mock.calls) {
+      expect(String(url)).toContain("revision=profile-card-v1");
+      expect(opts?.next).toEqual({ revalidate: 604_800, tags: ["wec:profile-cards"] });
+    }
+    await getDriver(3, null, { revalidate: 60 });
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringMatching(/drivers\/3$/),
+      expect.objectContaining({ next: { revalidate: 60, tags: ["wec:career", "wec:season:latest"] } }));
+  });
+
+  it("passes explicit weekly cache windows to detail endpoints", async () => {
     const fetchMock = stubFetch();
     const weekly = { revalidate: 604_800 };
 
@@ -286,6 +305,7 @@ describe("API cache overrides", () => {
 
   it("drops every result-derived detail cache to 60 seconds during race week", async () => {
     vi.useFakeTimers();
+    vi.stubEnv("CACHE_REVALIDATION_SECRET", "");
     vi.setSystemTime(new Date("2026-07-10T12:00:00Z"));
     const fetchMock = vi.fn(
       async (input: string | URL | Request, _init?: NextFetchInit) => {

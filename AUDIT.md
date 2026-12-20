@@ -1,4 +1,35 @@
-# Reliability review — 2026-12-18
+# Reliability review — 2026-12-21
+
+## Rendering cost and data freshness
+
+- Compared local production builds on the same isolated database. For 45
+  requests (Le Mans, Monza, driver 135, 2026 standings and home in nine
+  languages), the November production revision `649c1e2` used 2.08 s of
+  Next process CPU on the first pass and 1.59 s on repeat. The new build
+  used 1.24 s and 0.10 s, with 45 misses then 45 hits. The intermediate
+  `6274f45` build used 1.61 s and 0.09 s in this run. These single-run
+  samples measure local rendering, **not Vercel billing**.
+- Kept full results and standings in the initial HTML, with compact row
+  data across the client boundary. Verified 1,549 rows, headings and links
+  against the previous build without JavaScript. English gzip HTML went
+  from 157,793 to 31,210 bytes for Le Mans and 49,867 to 25,456 for Monza
+  versus November. Deferred search and comparison charts. Changing
+  language and season now requires no action POSTs.
+- Checked all 6,246 sitemap URLs locally: HTTP 200, correct language,
+  canonical and 62,460 alternate links, then 6,246 cache hits on repeat.
+  Verified the 2018–19 season alias and simulated an empty new year in
+  Chromium, Firefox and WebKit. Six image families passed size, repeat
+  hit and invalid-ID checks.
+- Verified 109 race summaries, 63 lap charts and 7,420 pit visits in 18
+  logs. Simulated a lap and points correction: English and Korean results,
+  standings and the affected driver updated while an unrelated race,
+  archive, roster, rules and driver share image stayed cached. Race-week
+  pages retained their 60-second window. Restored the isolated data.
+- Passed 211 frontend tests, 241 backend tests and 104 browser scenarios.
+  Production build, ESLint, type checks, Ruff, Bandit and the production
+  npm dependency audit passed.
+
+## Previous review — 2026-12-18
 
 ## Race rendering and cache review
 

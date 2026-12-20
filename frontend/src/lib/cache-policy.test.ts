@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
   DAILY_REVALIDATE_SECONDS,
@@ -18,6 +18,32 @@ const saoPaulo = {
 };
 
 describe("race-aware cache policy", () => {
+  beforeEach(() => { vi.stubEnv("CACHE_REVALIDATION_SECRET", ""); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("extends off-week fallbacks only when notification authentication is configured", () => {
+    const now = new Date("2026-08-20T00:00:00Z");
+    vi.stubEnv("CACHE_REVALIDATION_SECRET", "x".repeat(31));
+    expect(eventDataRevalidateSeconds(saoPaulo, now)).toBe(3600);
+    expect(profileRevalidateSeconds([saoPaulo], now)).toBe(21_600);
+    vi.stubEnv("CACHE_REVALIDATION_SECRET", "x".repeat(32));
+    expect(eventDataRevalidateSeconds(saoPaulo, now)).toBe(21_600);
+    expect(seasonDataRevalidateSeconds([saoPaulo], now)).toBe(21_600);
+    expect(profileRevalidateSeconds([saoPaulo], now)).toBe(86_400);
+    expect(catalogRevalidateSeconds(null, now)).toBe(86_400);
+    expect(profileRevalidateSeconds([], now)).toBe(3600);
+    expect(scheduleRevalidateSeconds(2026, now)).toBe(21_600);
+    expect(scheduleRevalidateSeconds(2026, new Date("2026-07-11T23:50Z"))).toBe(540);
+    expect(scheduleRevalidateSeconds(2026, new Date("2026-07-11T23:59:59Z"))).toBe(60);
+    expect(scheduleRevalidateSeconds(2025, now)).toBe(604_800);
+    for (const choose of [seasonDataRevalidateSeconds, profileRevalidateSeconds]) {
+      expect(choose([saoPaulo], new Date("2026-07-05T22:00Z"))).toBe(7140);
+      expect(choose([saoPaulo], new Date("2026-07-12T13:00Z"))).toBe(60);
+      expect(choose([saoPaulo], new Date("2026-07-14T23:59Z"))).toBe(60);
+      expect(choose([saoPaulo], new Date("2027-07-12T13:00Z"))).toBe(604_800);
+    }
+  });
+
   it("does not freeze results or standings during the post-race appeal window", () => {
     const now = new Date("2026-08-20T00:00:00Z");
     expect(eventDataRevalidateSeconds(saoPaulo, now)).toBe(OFF_WEEK_REVALIDATE_SECONDS);

@@ -12,6 +12,7 @@ import {
 } from "@/lib/cache-policy";
 import {
   CAREER_CACHE_TAG,
+  PROFILE_CARD_CACHE_TAG,
   SEASONS_CACHE_TAG,
   SITEMAP_CACHE_TAG,
   catalogCacheTag,
@@ -721,11 +722,22 @@ export const getAllTimeStats = async (opts: FetchOpts = {}) =>
 export const getCircuits = (year?: number | null, opts: FetchOpts = {}) =>
   api<Circuit[]>(withYear("/api/v1/circuits", year), catalogOpts(year, opts));
 
-export const getCircuit = async (id: number, opts: FetchOpts = {}) =>
-  api<CircuitDetail>(`/api/v1/circuits/${id}`, {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(null, 3600)),
-    tags: [CAREER_CACHE_TAG],
-  });
+type ProfileOpts = FetchOpts & { cardOnly?: boolean };
+
+// Share cards only display catalog fields, never results or points. Keep the
+// card read on a separate cache key: Next shares fetches by URL, not by tag.
+async function profileRead<T>(path: string, opts: ProfileOpts, tags: string[], year?: number | null) {
+  if (opts.cardOnly) {
+    return api<T>(path, {
+      revision: "profile-card-v1", revalidate: ARCHIVE_REVALIDATE_SECONDS,
+      tags: [PROFILE_CARD_CACHE_TAG],
+    });
+  }
+  return api<T>(path, { tags, revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)) });
+}
+
+export const getCircuit = (id: number, opts: ProfileOpts = {}) =>
+  profileRead<CircuitDetail>(`/api/v1/circuits/${id}`, opts, [CAREER_CACHE_TAG]);
 
 export const getDrivers = (year?: number | null, opts: FetchOpts = {}) =>
   roster<DriverEntry[]>("/api/v1/drivers", year, opts);
@@ -737,51 +749,39 @@ export const getDriverComparison = (
 );
 
 // Result-derived profiles still refresh every minute around a race weekend.
-export const getDriver = async (
+export const getDriver = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
 export const getTeams = (year?: number | null, opts: FetchOpts = {}) =>
   roster<TeamEntry[]>("/api/v1/teams", year, opts);
 
-export const getTeam = async (
+export const getTeam = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
-export const getManufacturer = async (
+export const getManufacturer = (
   id: number,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<ManufacturerDetail>(withYear(`/api/v1/manufacturers/${id}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [CAREER_CACHE_TAG, seasonCacheTag(year)],
-  });
+  profileRead<ManufacturerDetail>(withYear(`/api/v1/manufacturers/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
 
 export const getCarModels = (year?: number | null, opts: FetchOpts = {}) =>
   roster<CarModelSummary[]>("/api/v1/cars", year, opts);
 
-export const getCarModel = async (
+export const getCarModel = (
   slug: string,
   year?: number | null,
-  opts: FetchOpts = {},
+  opts: ProfileOpts = {},
 ) =>
-  api<CarModelDetail>(withYear(`/api/v1/cars/${slug}`, year), {
-    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)),
-    tags: [catalogCacheTag(year), seasonCacheTag(year)],
-  });
+  profileRead<CarModelDetail>(withYear(`/api/v1/cars/${slug}`, year), opts, [catalogCacheTag(year), seasonCacheTag(year)], year);
 
 export type BopRow = {
   carModelId: number;

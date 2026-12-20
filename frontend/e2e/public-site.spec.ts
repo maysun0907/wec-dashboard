@@ -72,7 +72,11 @@ test("homepage has no serious accessibility violations or mobile overflow", asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
-test("language and season switches preserve navigation", async ({ page }) => {
+test("language and season switches preserve navigation without rerendering the previous page", async ({ page }) => {
+  const actions: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"]) actions.push(request.url());
+  });
   await page.goto("/en/2026/drivers");
   await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("ko");
   await expect(page).toHaveURL(/\/ko\/2026\/drivers$/);
@@ -84,6 +88,27 @@ test("language and season switches preserve navigation", async ({ page }) => {
   await page.getByRole("option", { name: "2026", exact: true }).click();
   await expect(page).toHaveURL(/\/ko\/2026\/drivers$/);
   await expect(page.locator("[data-season-switcher]")).toContainText("2026");
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ko\/2026$/);
+  await page.locator("[data-season-switcher]").click();
+  await page.getByRole("option").filter({ hasText: "(2026)" }).click();
+  await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === "wec_season")).toBe(false);
+  expect(actions).toEqual([]);
+});
+
+test("switches use explicit URLs even without cookie storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "cookie", {
+      get: () => "",
+      set: () => { throw new DOMException("Cookies disabled", "SecurityError"); },
+    });
+  });
+  await page.goto("/en/2026/drivers");
+  await page.locator("[data-locale-switcher]").selectOption("ja");
+  await expect(page).toHaveURL(/\/ja\/2026\/drivers$/);
+  await page.locator("[data-season-switcher]").click();
+  await page.getByRole("option", { name: "2025", exact: true }).click();
+  await expect(page).toHaveURL(/\/ja\/2025\/drivers$/);
 });
 
 test("mobile navigation opens, navigates and closes", async ({ page }) => {
@@ -150,6 +175,10 @@ test("historical pages, legacy redirects and invalid identifiers", async ({ page
   for (const year of [2012, 2018, 2023, 2025]) {
     for (const family of ["races", "drivers", "standings"]) {
       expect((await page.goto(`/en/${year}/${family}`))?.status()).toBe(200);
+      if (year === 2018) {
+        expect(new URL(page.url()).pathname).toBe(`/en/2019/${family}`);
+        await expect(page.locator("tbody tr").first()).toBeVisible();
+      }
       await expect(page.locator("h1").first()).toBeVisible();
     }
   }

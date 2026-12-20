@@ -21,7 +21,7 @@ export default async function Image({ params }: { params: Promise<Params> }) {
   if (publicId === null) notFound();
 
   const circuit = await loadOgResource(() =>
-    getCircuit(publicId, { revalidate }),
+    getCircuit(publicId, { cardOnly: true }),
   );
   if (circuit === null) notFound();
   const fonts = await loadOgFonts();

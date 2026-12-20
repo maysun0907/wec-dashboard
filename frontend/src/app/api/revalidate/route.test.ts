@@ -37,7 +37,7 @@ describe("public cache notification", () => {
   it("expires the latest aliases when their catalog changes", async () => {
     expect((await notify('{"scopes":["catalog:2026","seasons"],"latestYear":2026}')).status).toBe(204);
     expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag).sort()).toEqual([
-      "wec:career", "wec:catalog:2026", "wec:catalog:latest",
+      "wec:career", "wec:catalog:2026", "wec:catalog:latest", "wec:profile-cards",
       "wec:season:2026", "wec:season:latest", "wec:seasons",
     ]);
   });

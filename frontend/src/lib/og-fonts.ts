@@ -33,7 +33,17 @@ async function fetchTtf(url: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export async function loadOgFonts(): Promise<OgFont[]> {
+// Satori can reuse parsed faces only when the buffers have stable identities.
+// Share pending work too, but don't pin a failed network request in a warm worker.
+let fonts: Promise<OgFont[]> | undefined;
+export function loadOgFonts(): Promise<OgFont[]> {
+  return fonts ??= fetchFonts().catch((error) => {
+    fonts = undefined;
+    throw error;
+  });
+}
+
+async function fetchFonts(): Promise<OgFont[]> {
   const [sans, mono, display] = await Promise.all([
     fetchTtf(GEIST_TTF),
     fetchTtf(GEIST_MONO_TTF),

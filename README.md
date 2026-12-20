@@ -73,10 +73,13 @@ LMP2 / LMGTE Pro / LMGTE Am).
   charts near the viewport and expanded pit logs come directly from
   Railway. Pit visits are filtered by class before paging in sets of 50.
   Race-week results, standings and profiles use a 60 s revalidation window.
-  For 120 days after the post-race grace period, corrections use hourly
-  result and standings checks and six-hour profile checks. Distant rounds
-  use at most a day, shortening before race week; older archives and share
-  images use a week. The sitemap retains a separate daily fallback.
+  For 120 days after the post-race grace period, the fallback windows for
+  results/standings and profiles are six hours and one day respectively
+  when the collector is configured, or one hour and six hours without a
+  server secret. Distant rounds use at most a day, shortening before race
+  week; older archives and share images use a week. Profile share images
+  refresh on catalog changes, not on points-only updates. The sitemap
+  retains a separate daily fallback.
   These are demand-driven cache windows, not polling or collection intervals.
 - **`backend/`** — FastAPI 0.115, SQLAlchemy 2, Alembic, Postgres on
   Railway. Ingestion modules pull race data from Wikipedia, Al Kamel
@@ -170,14 +173,16 @@ wec-dashboard/
   source read, or when no successful checkpoint exists. Race-week/live pulls
   and daily archive checks do not use this skip gate. Explicit one-shot CLI
   ingestion also bypasses it for repairs.
-- **Cache refresh**: set a shared random `CACHE_REVALIDATION_SECRET` in
+- **Cache refresh**: set a shared random `CACHE_REVALIDATION_SECRET` (at
+  least 32 characters) in
   Vercel Production and `wec-cron`, and set
   `CACHE_REVALIDATION_URL=https://www.wecdash.com/api/revalidate` on the
   cron. The collector queues changed event/season scopes and changes to
-  the sitemap's URL inventory with the data
-  transaction. It notifies Vercel after commit and retries failures on
-  later runs. Without those variables, the site uses its regular cache
-  durations and collection is unaffected.
+  the sitemap's URL inventory in the data transaction. It notifies
+  Vercel after commit and retries failures on later runs. Configure both
+  services together: the frontend selects longer off-week windows based
+  on its secret alone. Verify delivery after deployment. If notifications
+  are disabled, remove the frontend secret to restore shorter fallbacks.
 
 ## License
 

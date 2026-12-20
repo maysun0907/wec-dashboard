@@ -11,14 +11,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  CarProgressionCard,
-  type CarProgressionSeries,
-} from "@/components/car-progression-card";
+import type { CarProgressionSeries } from "@/components/car-progression-card";
 import { DriverPhoto } from "@/components/driver-photo";
 import { ManufacturerLogo } from "@/components/manufacturer-logo";
 import { PublicLink } from "@/components/public-link";
-import { RoundPodiumChart } from "@/components/round-podium-chart";
+import { CarProgressionCard, RoundPodiumChart } from "@/components/deferred-charts";
 import { ComparisonStatus } from "@/components/comparison-status";
 import { SeasonComparePicker } from "@/components/season-compare-picker";
 import { useComparisonRows } from "@/components/use-comparison-rows";

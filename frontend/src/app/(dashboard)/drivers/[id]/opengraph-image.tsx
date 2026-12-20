@@ -24,7 +24,7 @@ export default async function Image({ params }: { params: Promise<Params> }) {
   // season cookie, so reading it only forced this route dynamic and
   // defeated CDN caching of the generated card.
   const driver = await loadOgResource(() =>
-    getDriver(publicId, null, { revalidate }),
+    getDriver(publicId, null, { cardOnly: true }),
   );
   if (driver === null) notFound();
   const fonts = await loadOgFonts();

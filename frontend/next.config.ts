@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import path from "node:path";
 import { publicImages } from "./scripts/public-images";
+import { LOCALES } from "./src/i18n/config";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -9,6 +10,15 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   poweredByHeader: false,
   env: { WEC_PUBLIC_IMAGE_INDEX: JSON.stringify(publicImages(path.join(__dirname, "public"))) },
+  // WEC's 2018–19 Super Season is stored by its ending year. Canonicalize
+  // old links at the routing layer without rendering a second, empty archive.
+  redirects() {
+    return [{
+      source: `/:locale(${LOCALES.join("|")})/2018/:path*`,
+      destination: "/:locale/2019/:path*",
+      permanent: true,
+    }];
+  },
   async headers() {
     return [
       {

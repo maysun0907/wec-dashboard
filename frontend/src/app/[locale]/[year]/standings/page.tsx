@@ -7,17 +7,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { StandingsTable } from "./standings-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClassBadge } from "@/components/class-badge";
-import { ManufacturerLogo } from "@/components/manufacturer-logo";
 import { PageHeader } from "@/components/page-header";
 import { PublicLink } from "@/components/public-link";
 import {
@@ -90,6 +82,9 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
   const driversByClass = groupByClass(drivers);
   const teamsByClass = groupByClass(teams);
   const manufacturersByClass = groupByClass(manufacturers);
+  const columns = {
+    position: tStandings("colPos"), name: tStandings("colName"), points: tStandings("colPoints"),
+  };
   const snapshot = buildChampionshipSnapshot(drivers, teams, manufacturers);
 
   return (
@@ -178,7 +173,7 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
                 {d.length > 0 && (
                   <StandingsTable
                     title={tStandings("driversHeading")}
-                    titleKey="drivers"
+                    columns={columns}
                     raceClass={c}
                     rows={d.map((r) => ({
                       key: `d-${r.driverId}`,
@@ -186,16 +181,15 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
                       name: r.driverName,
                       href: `/drivers/${r.driverId}`,
                       logoUrl: r.manufacturerLogoUrl,
-                      detail: undefined,
                       points: r.points,
                     }))}
-                    emptyMessage=""
                   />
                 )}
                 {t.length > 0 && (
                   <StandingsTable
                     title={tStandings("teamsHeading")}
-                    titleKey="teams"
+                    columns={columns}
+                    note={c === "LMP1" ? tStandings("lmp1TeamsNote") : undefined}
                     raceClass={c}
                     rows={t.map((r) => ({
                       key: teamStandingRowKey(r),
@@ -205,13 +199,12 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
                       detail: teamStandingDetail(r),
                       points: r.points,
                     }))}
-                    emptyMessage=""
                   />
                 )}
                 {m.length > 0 && (
                   <StandingsTable
                     title={tStandings("manufacturersHeading")}
-                    titleKey="manufacturers"
+                    columns={columns}
                     raceClass={c}
                     rows={m.map((r) => ({
                       key: `m-${r.manufacturerId}`,
@@ -222,7 +215,6 @@ export default async function StandingsPage({ params }: SeasonPageProps) {
                       detail: undefined,
                       points: r.points,
                     }))}
-                    emptyMessage=""
                   />
                 )}
               </div>
@@ -342,111 +334,5 @@ function SnapshotLeaderList({
         </p>
       ))}
     </div>
-  );
-}
-
-type Row = {
-  key: string;
-  position: number;
-  name: string;
-  href?: string;
-  detail?: string;
-  logoUrl?: string | null;
-  points: number;
-};
-
-function StandingsTable({
-  title,
-  titleKey,
-  raceClass,
-  rows,
-  emptyMessage,
-}: {
-  title: string;
-  titleKey: "drivers" | "teams" | "manufacturers";
-  raceClass: ChampionshipClass;
-  rows: Row[];
-  emptyMessage: string;
-}) {
-  const t = useTranslations("standings");
-  // The 2014-2020 LMP1 era had no overall Teams' World Championship —
-  // factory teams competed for the Manufacturers' Cup, and only
-  // privateers had a Teams trophy. Tagging the table avoids confusion
-  // when the LMP1 Teams card looks short.
-  const note =
-    titleKey === "teams" && raceClass === "LMP1"
-      ? t("lmp1TeamsNote")
-      : null;
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{title}</CardTitle>
-          <ClassBadge raceClass={raceClass} />
-        </div>
-        {note && (
-          <p className="text-xs text-muted-foreground">{note}</p>
-        )}
-      </CardHeader>
-      <CardContent className="px-0">
-        {rows.length === 0 ? (
-          <p className="px-4 pb-4 text-sm text-muted-foreground">
-            {emptyMessage}
-          </p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-12 pl-4">{t("colPos")}</TableHead>
-                <TableHead>{t("colName")}</TableHead>
-                <TableHead className="pr-4 text-right">{t("colPoints")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.key}>
-                  <TableCell className="pl-4 font-mono tabular-nums">
-                    {r.position}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      {r.logoUrl !== undefined && (
-                        <ManufacturerLogo
-                          src={r.logoUrl}
-                          name={r.name}
-                          size="md"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <div className="font-medium">
-                          {r.href ? (
-                            <PublicLink
-                              href={r.href}
-                              className="hover:text-[var(--racing-red)]"
-                            >
-                              {r.name}
-                            </PublicLink>
-                          ) : (
-                            r.name
-                          )}
-                        </div>
-                        {r.detail && (
-                          <div className="text-xs text-muted-foreground">
-                            {r.detail}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="pr-4 text-right font-mono tabular-nums">
-                    {r.points}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
   );
 }

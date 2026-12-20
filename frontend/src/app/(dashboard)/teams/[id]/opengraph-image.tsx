@@ -26,7 +26,7 @@ export default async function Image({ params }: { params: Promise<Params> }) {
   // defeated CDN caching of the generated card.
   const year: number | null = null;
   const team = await loadOgResource(() =>
-    getTeam(publicId, null, { revalidate }),
+    getTeam(publicId, null, { cardOnly: true }),
   );
   if (team === null) notFound();
   const fonts = await loadOgFonts();

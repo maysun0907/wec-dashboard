@@ -4,3 +4,4 @@ export const eventCacheTag = (id: number) => `wec:event:${id}`;
 export const SEASONS_CACHE_TAG = "wec:seasons";
 export const CAREER_CACHE_TAG = "wec:career";
 export const SITEMAP_CACHE_TAG = "wec:sitemap";
+export const PROFILE_CARD_CACHE_TAG = "wec:profile-cards";

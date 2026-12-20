@@ -83,6 +83,10 @@ export function getDefaultSeasonYear(now = new Date()): number {
   return Math.max(MIN_SEASON_YEAR, now.getUTCFullYear());
 }
 
+export function isCarSlug(value: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+}
+
 export function parsePublicId(value: string): number | null {
   if (!/^[1-9]\d{0,9}$/.test(value)) return null;
   const id = Number(value);
@@ -201,8 +205,7 @@ export function buildPublicPath(
   locale: Locale,
   year: number,
 ): string | null {
-  const parsed = parsePublicPath(pathname);
-  const localized = parsed ?? resolveLocalizedPath(pathname);
+  const localized = resolveLocalizedPath(pathname);
   const route = localized
     ? { scope: localized.scope, internalPath: localized.internalPath }
     : matchInternalPublicRoute(pathname);
@@ -216,6 +219,24 @@ export function buildPublicPath(
   }
 
   return `/${locale}${route.internalPath}`;
+}
+
+// These links account for most cells on classifications and standings. Their
+// destinations do not depend on the selected season or current pathname.
+const entityHref = new RegExp(`^/(?:${LOCALE_ONLY_DETAIL_BASES.join("|")})/[1-9]\\d*$`);
+
+export function localizedLinkHref(
+  href: string,
+  locale: Locale,
+  currentPathname: string,
+  seasonYear?: number,
+): string {
+  if (entityHref.test(href)) return `/${locale}${href}`;
+  const url = parseRelativeHref(href);
+  if (!url) return href;
+  const year = parsePublicPath(currentPathname)?.year ?? seasonYear ?? getDefaultSeasonYear();
+  const path = buildPublicPath(url.pathname, locale, year);
+  return path ? `${path}${url.search}${url.hash}` : href;
 }
 
 /** Landing page used when a user chooses a season while on a timeless page. */

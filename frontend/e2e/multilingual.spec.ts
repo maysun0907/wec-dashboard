@@ -35,23 +35,18 @@ test("all new languages render page families with self-canonical SEO", async ({ 
   expect(failures).toEqual([]);
 });
 
-test("language navigation survives a failed preference action", async ({ page }) => {
+test("language navigation preserves the query and hash without a preference action", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/en/2025/drivers/compare?ids=#form");
-  let failedActions = 0;
-  await page.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) {
-      failedActions++;
-      await route.fulfill({ status: 503, body: "Temporarily unavailable" });
-    } else {
-      await route.continue();
-    }
+  const actions: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.headers()["next-action"]) actions.push(request.url());
   });
   await page.locator("[data-locale-switcher]").selectOption("ja");
   await expect(page).toHaveURL(/\/ja\/2025\/drivers\/compare\?ids=#form$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-  expect(failedActions).toBe(1);
+  expect(actions).toEqual([]);
   expect(errors).toEqual([]);
 });
 
