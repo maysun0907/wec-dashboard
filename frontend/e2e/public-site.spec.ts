@@ -1,6 +1,8 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { expectDefaultComparison, isolateImages } from "./comparison-ready";
+import { LOCALES } from "../src/i18n/config";
+import { localizeEventName } from "../src/lib/locale-names";
 
 // Run only against a locally built frontend + isolated database, never load
 // test production. Entity IDs are discovered from that database's API.
@@ -128,6 +130,23 @@ test("search returns real drivers and navigates without losing language", async 
   await expect(result).toHaveCount(1);
   await result.click();
   await expect(page).toHaveURL(/\/ko\/drivers\/\d+$/);
+});
+
+test("simulator scores endurance races consistently in every language", async ({ page }) => {
+  await isolateImages(page);
+  await page.clock.setFixedTime(new Date("2025-01-01T00:00:00Z"));
+  for (const locale of LOCALES) {
+    await page.goto(`/${locale}/2025/standings/simulator`);
+    for (const [name, points] of [
+      ["24 Hours of Le Mans", "50/36/30"],
+      ["8 Hours of Bahrain", "38/27/23"],
+      ["Lone Star Le Mans", "25/18/15"],
+    ] as const) {
+      const heading = page.getByText(localizeEventName(name, locale), { exact: true });
+      const card = page.locator('[data-slot="card"]').filter({ has: heading });
+      await expect(card).toContainText(points);
+    }
+  }
 });
 
 test("simulator prevents duplicate podium scoring and resets, or shows the completed season", async ({ page, request }) => {

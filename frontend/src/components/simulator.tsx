@@ -55,7 +55,16 @@ export function pointsFor(eventName: string): number[] {
   return POINTS_STANDARD;
 }
 
-function isUpcoming(event: Event, todayIso: string): boolean {
+// Only the label is translated. The scoring key must be identical in every locale.
+type ScoringEvent = Pick<Event, "id" | "round" | "name">;
+type SimulatorEvent = ScoringEvent & Pick<Event, "dateStart" | "dateEnd"> & { label: string };
+type Driver = Pick<DriverEntry, "id" | "name" | "carNumber" | "raceClass" | "rounds">;
+type Team = Pick<TeamEntry, "id" | "name" | "carNumber" | "raceClass" | "manufacturer">;
+type DriverRank = Pick<StandingDriver, "driverId" | "driverName" | "position" | "points">;
+type ManufacturerRank = Pick<StandingManufacturer, "manufacturerName" | "position" | "points">;
+type TeamRank = Pick<StandingTeam, "teamId" | "teamName" | "carNumber" | "manufacturer" | "position" | "points">;
+
+function isUpcoming(event: SimulatorEvent, todayIso: string): boolean {
   return event.dateEnd >= todayIso;
 }
 
@@ -265,10 +274,10 @@ function* iterPicks(
 }
 
 export function simulateDrivers(
-  current: StandingDriver[],
+  current: DriverRank[],
   picks: ClassPicks,
-  drivers: DriverEntry[],
-  events: Event[],
+  drivers: Driver[],
+  events: ScoringEvent[],
   raceClass: RaceClass,
 ): SimRow[] {
   const points = new Map<number, number>();
@@ -315,10 +324,10 @@ export function simulateDrivers(
 }
 
 function simulateManufacturers(
-  current: StandingManufacturer[],
+  current: ManufacturerRank[],
   picks: ClassPicks,
-  teams: TeamEntry[],
-  events: Event[],
+  teams: Team[],
+  events: ScoringEvent[],
   raceClass: RaceClass,
 ): SimRow[] {
   const points = new Map<string, number>();
@@ -355,10 +364,10 @@ function simulateManufacturers(
 }
 
 function simulateTeams(
-  current: StandingTeam[],
+  current: TeamRank[],
   picks: ClassPicks,
-  teams: TeamEntry[],
-  events: Event[],
+  teams: Team[],
+  events: ScoringEvent[],
   raceClass: RaceClass,
 ): SimRow[] {
   type Info = { name: string; manufacturer: string | null; carNumber: string };
@@ -421,12 +430,12 @@ function simulateTeams(
 // ---------- Component ----------
 
 type Props = {
-  events: Event[];
-  drivers: DriverEntry[];
-  teams: TeamEntry[];
-  driversByClass: Record<RaceClass, StandingDriver[]>;
-  manufacturersByClass: Partial<Record<RaceClass, StandingManufacturer[]>>;
-  teamsByClass: Partial<Record<RaceClass, StandingTeam[]>>;
+  events: SimulatorEvent[];
+  drivers: Driver[];
+  teams: Team[];
+  driversByClass: Record<RaceClass, DriverRank[]>;
+  manufacturersByClass: Partial<Record<RaceClass, ManufacturerRank[]>>;
+  teamsByClass: Partial<Record<RaceClass, TeamRank[]>>;
 };
 
 export function ChampionshipSimulator({
@@ -561,13 +570,13 @@ function ClassPanel({
   onReset,
 }: {
   raceClass: RaceClass;
-  upcoming: Event[];
-  drivers: DriverEntry[];
-  teams: TeamEntry[];
+  upcoming: SimulatorEvent[];
+  drivers: Driver[];
+  teams: Team[];
   picks: ClassPicks;
-  driverStandings: StandingDriver[];
-  manufacturerStandings: StandingManufacturer[];
-  teamStandings: StandingTeam[];
+  driverStandings: DriverRank[];
+  manufacturerStandings: ManufacturerRank[];
+  teamStandings: TeamRank[];
   onPick: (eventId: number, slot: PickSlot, carNumber: string) => void;
   onReset: () => void;
 }) {
@@ -660,7 +669,7 @@ function ClassPanel({
                       <div className="font-mono text-xs text-muted-foreground">
                         R{e.round} · <CalendarDate iso={e.dateStart} style="short" />
                       </div>
-                      <CardTitle className="text-base">{e.name}</CardTitle>
+                      <CardTitle className="text-base">{e.label}</CardTitle>
                     </div>
                     <span className="text-right text-[10px] text-muted-foreground">
                       {t("ptsLabel", { p1: pts[0], p2: pts[1], p3: pts[2] })}
@@ -678,7 +687,7 @@ function ClassPanel({
                         value={picks[e.id]?.[slot] ?? ""}
                         onValueChange={(v) => onPick(e.id, slot, v)}
                       >
-                        <SelectTrigger className="flex-1" aria-label={`${e.name} ${slotLabel[slot]}`}>
+                        <SelectTrigger className="flex-1" aria-label={`${e.label} ${slotLabel[slot]}`}>
                           <SelectValue placeholder="—" />
                         </SelectTrigger>
                         <SelectContent>
