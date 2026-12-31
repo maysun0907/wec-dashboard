@@ -10,15 +10,20 @@ export const RACE_WEEK_REVALIDATE_SECONDS = 60;
 export const OFF_WEEK_REVALIDATE_SECONDS = 60 * 60;
 export const DAILY_REVALIDATE_SECONDS = 24 * 60 * 60;
 export const ARCHIVE_REVALIDATE_SECONDS = 7 * DAILY_REVALIDATE_SECONDS;
+export const PROFILE_REVALIDATE_SECONDS = 28 * DAILY_REVALIDATE_SECONDS;
 const SOURCE_CHECK_SECONDS = 6 * OFF_WEEK_REVALIDATE_SECONDS;
 
 // Only extend fallback windows on servers accepting collector notifications.
 // Race week, missing schedules and invalid dates keep their shorter fallbacks.
-function hasCollectorNotifications(): boolean {
+export function hasCollectorNotifications(): boolean {
   return (process.env.CACHE_REVALIDATION_SECRET?.length ?? 0) >= 32;
 }
 
-function profileFallback(): number {
+export function stableReadSeconds(fallback: number): number {
+  return hasCollectorNotifications() ? PROFILE_REVALIDATE_SECONDS : fallback;
+}
+
+function catalogFallback(): number {
   return hasCollectorNotifications() ? DAILY_REVALIDATE_SECONDS : SOURCE_CHECK_SECONDS;
 }
 
@@ -27,7 +32,7 @@ function profileFallback(): number {
 export function catalogRevalidateSeconds(year?: number | null, now = new Date()): number {
   return year != null && year < now.getUTCFullYear()
     ? ARCHIVE_REVALIDATE_SECONDS
-    : profileFallback();
+    : catalogFallback();
 }
 
 // Calendar pages show time-dependent race badges. Profile pages only use
@@ -121,8 +126,23 @@ export function profileRevalidateSeconds(
   events: readonly RaceWindow[], now = new Date(),
 ): number {
   if (!events.length) return OFF_WEEK_REVALIDATE_SECONDS;
-  const fallback = profileFallback();
-  return Math.min(...events.map((event) =>
-    resultWindowSeconds(event, now.getTime(), fallback),
-  ));
+  const timestamp = now.getTime();
+  if (!hasCollectorNotifications()) {
+    return Math.min(...events.map((event) =>
+      resultWindowSeconds(event, timestamp, SOURCE_CHECK_SECONDS),
+    ));
+  }
+  // A change notification expires the matching pages, including past
+  // seasons. Never let the longer fallback run into a live weekend.
+  // A new season is published via the seasons tag, not the wall clock.
+  // A Dec 31 build must not expire the entire archive at midnight.
+  let ttl = PROFILE_REVALIDATE_SECONDS;
+  for (const event of events) {
+    const window = eventWindow(event);
+    if (!window) return OFF_WEEK_REVALIDATE_SECONDS;
+    if (timestamp > window.end) continue;
+    if (timestamp >= window.start) return RACE_WEEK_REVALIDATE_SECONDS;
+    ttl = beforeBoundary(window.start, timestamp, ttl);
+  }
+  return ttl;
 }

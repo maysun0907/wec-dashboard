@@ -52,9 +52,10 @@ import { pageMetadataUrls } from "@/lib/page-metadata";
 import { ogImagePath } from "@/lib/og-image-path";
 import { parsePublicId } from "@/lib/public-routing";
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
+import { profileParams } from "@/lib/prerender";
 
 export function generateStaticParams() {
-  return [];
+  return profileParams("manufacturers");
 }
 
 type Params = { id: string };

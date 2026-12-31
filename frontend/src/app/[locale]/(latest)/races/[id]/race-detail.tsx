@@ -176,7 +176,7 @@ export async function RaceDetail({ id, sessionType }: { id: string; sessionType?
   // the entire race weekend during SSR or crawler renders.
   const selected = await loadSelectedRaceSession(
     sessions,
-    sessionType,
+    sessionType ?? (status === "completed" ? "RACE" : undefined),
     (sessionId) =>
       getSessionResults(sessionId, {
         eventId: event.id, eventYear: seasonYear, revalidate: sessionRevalidate, revision,

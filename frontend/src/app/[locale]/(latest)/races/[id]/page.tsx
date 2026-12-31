@@ -1,9 +1,10 @@
+import { raceParams } from "@/lib/prerender";
 import { RaceDetail } from "./race-detail";
 
 export { raceMetadata as generateMetadata } from "./race-detail";
 
 export function generateStaticParams() {
-  return [];
+  return raceParams();
 }
 
 export default async function RaceDetailPage({

@@ -3,6 +3,8 @@ import { cache } from "react";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
   DAILY_REVALIDATE_SECONDS,
+  stableReadSeconds,
+  hasCollectorNotifications,
   catalogRevalidateSeconds,
   eventDataRevalidateSeconds,
   isRaceWeek,
@@ -13,6 +15,7 @@ import {
 import {
   CAREER_CACHE_TAG,
   PROFILE_CARD_CACHE_TAG,
+  PROFILE_ROSTER_TAG,
   SEASONS_CACHE_TAG,
   SITEMAP_CACHE_TAG,
   catalogCacheTag,
@@ -650,7 +653,12 @@ async function raceAwareRevalidate(
   fallback: number,
 ): Promise<number> {
   try {
-    const events = await getEvents(year, { revalidate: catalogRevalidateSeconds(year) });
+    // The shared calendar read is also used by pages which change at
+    // midnight. A separate key keeps that deadline off career pages.
+    const events = await getEvents(year, {
+      revalidate: stableReadSeconds(catalogRevalidateSeconds(year)),
+      revision: "profile-calendar-v1",
+    });
     return profileRevalidateSeconds(events);
   } catch {
     return fallback;
@@ -709,7 +717,7 @@ export const getSitemapSnapshot = () =>
 
 export const getSeasons = () =>
   api<Season[]>("/api/v1/seasons", {
-    revalidate: ARCHIVE_REVALIDATE_SECONDS,
+    revalidate: stableReadSeconds(ARCHIVE_REVALIDATE_SECONDS),
     tags: [SEASONS_CACHE_TAG],
   });
 
@@ -724,16 +732,44 @@ export const getCircuits = (year?: number | null, opts: FetchOpts = {}) =>
 
 type ProfileOpts = FetchOpts & { cardOnly?: boolean };
 
+type ProfileYears = Record<"drivers" | "teams" | "circuits" | "manufacturers", Record<string, number[]>>;
+
+export const profileYears = cache(() => api<ProfileYears>("/api/v1/seasons/profiles", {
+  revalidate: stableReadSeconds(ARCHIVE_REVALIDATE_SECONDS),
+  revision: "index-v2",
+  tags: [PROFILE_ROSTER_TAG],
+}));
+
+// A season correction only affects careers which include that season.
+// The roster tag also covers removals and transfers. Older API deployments
+// must continue to invalidate conservatively until the index is available.
+async function careerRead<T>(
+  kind: "drivers" | "teams", id: number, year: number | null | undefined, opts: ProfileOpts,
+) {
+  const path = withYear(`/api/v1/${kind}/${id}`, year);
+  if (opts.cardOnly || opts.revalidate !== undefined || opts.signal || typeof window !== "undefined"
+      || !hasCollectorNotifications()) {
+    return profileRead<T>(path, opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
+  }
+  const index = await profileYears().catch(() => null);
+  const years = index?.[kind]?.[id];
+  const tags = Array.isArray(years) && years.length && years.every(Number.isInteger)
+    ? [PROFILE_ROSTER_TAG, ...years.map(seasonCacheTag)]
+    : [CAREER_CACHE_TAG, seasonCacheTag(year)];
+  return profileRead<T>(path, { ...opts, revision: "career-v2" }, tags, year);
+}
+
 // Share cards only display catalog fields, never results or points. Keep the
 // card read on a separate cache key: Next shares fetches by URL, not by tag.
 async function profileRead<T>(path: string, opts: ProfileOpts, tags: string[], year?: number | null) {
   if (opts.cardOnly) {
     return api<T>(path, {
-      revision: "profile-card-v1", revalidate: ARCHIVE_REVALIDATE_SECONDS,
+      revision: "profile-card-v1", revalidate: stableReadSeconds(ARCHIVE_REVALIDATE_SECONDS),
       tags: [PROFILE_CARD_CACHE_TAG],
     });
   }
-  return api<T>(path, { tags, revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)) });
+  return api<T>(path, { tags, revision: opts.revision,
+    revalidate: opts.revalidate ?? (await raceAwareRevalidate(year, 600)) });
 }
 
 export const getCircuit = (id: number, opts: ProfileOpts = {}) =>
@@ -754,7 +790,7 @@ export const getDriver = (
   year?: number | null,
   opts: ProfileOpts = {},
 ) =>
-  profileRead<DriverDetail>(withYear(`/api/v1/drivers/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
+  careerRead<DriverDetail>("drivers", id, year, opts);
 
 export const getTeams = (year?: number | null, opts: FetchOpts = {}) =>
   roster<TeamEntry[]>("/api/v1/teams", year, opts);
@@ -764,7 +800,7 @@ export const getTeam = (
   year?: number | null,
   opts: ProfileOpts = {},
 ) =>
-  profileRead<TeamDetail>(withYear(`/api/v1/teams/${id}`, year), opts, [CAREER_CACHE_TAG, seasonCacheTag(year)], year);
+  careerRead<TeamDetail>("teams", id, year, opts);
 
 export const getManufacturer = (
   id: number,
@@ -850,7 +886,9 @@ export const getSessionResults = (
   sessionId: number,
   opts: FetchOpts = {},
 ) =>
-  api<SessionResult[]>(`/api/v1/sessions/${sessionId}/results`, sessionOpts(opts, 60));
+  api<SessionResult[]>(`/api/v1/sessions/${sessionId}/results`, {
+    ...sessionOpts(opts, 60), revision: opts.revision ?? "classification-v2",
+  });
 
 export type LapChartCar = {
   carNumber: string;

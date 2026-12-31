@@ -65,19 +65,21 @@ LMP2 / LMGTE Pro / LMGTE Am).
 ```
 
 - **`frontend/`** — Next.js 16 (App Router), Tailwind v4, shadcn/ui,
-  Recharts, next-intl (nine locales). Public pages are generated on first
-  visit, then reused by URL. Language and season come from the URL; only
+  Recharts, next-intl (nine locales). Off-week production builds pre-render
+  a bounded selection of careers, races, recent cars, standings and live pages.
+  Remaining pages are generated on first visit and reused by URL. Language and season come from the URL; only
   entry points and compatibility redirects need Proxy. Comparison and
   simulator pages cache a common page per locale and season; only the
   browser reads the shared-link selections. New comparison rows, lap
   charts near the viewport and expanded pit logs come directly from
   Railway. Pit visits are filtered by class before paging in sets of 50.
   Race-week results, standings and profiles use a 60 s revalidation window.
-  For 120 days after the post-race grace period, the fallback windows for
-  results/standings and profiles are six hours and one day respectively
-  when the collector is configured, or one hour and six hours without a
-  server secret. Distant rounds use at most a day, shortening before race
-  week; older archives and share images use a week. Profile share images
+  With collector notifications, recent results/standings fall back to six
+  hours during the 120-day appeal window; profiles can be reused for up to
+  28 days, shortening before race week. Without a server secret, recent
+  results/standings and profiles fall back to one and six hours respectively.
+  Distant rounds use at most a day; older race archives use a week. Standings
+  changes expire careers for the participating years. Profile share images
   refresh on catalog changes, not on points-only updates. The sitemap
   retains a separate daily fallback.
   These are demand-driven cache windows, not polling or collection intervals.

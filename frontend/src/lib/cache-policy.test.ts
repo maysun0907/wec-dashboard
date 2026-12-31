@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ARCHIVE_REVALIDATE_SECONDS,
+  PROFILE_REVALIDATE_SECONDS,
   DAILY_REVALIDATE_SECONDS,
   catalogRevalidateSeconds,
   profileRevalidateSeconds,
@@ -29,7 +30,7 @@ describe("race-aware cache policy", () => {
     vi.stubEnv("CACHE_REVALIDATION_SECRET", "x".repeat(32));
     expect(eventDataRevalidateSeconds(saoPaulo, now)).toBe(21_600);
     expect(seasonDataRevalidateSeconds([saoPaulo], now)).toBe(21_600);
-    expect(profileRevalidateSeconds([saoPaulo], now)).toBe(86_400);
+    expect(profileRevalidateSeconds([saoPaulo], now)).toBe(PROFILE_REVALIDATE_SECONDS);
     expect(catalogRevalidateSeconds(null, now)).toBe(86_400);
     expect(profileRevalidateSeconds([], now)).toBe(3600);
     expect(scheduleRevalidateSeconds(2026, now)).toBe(21_600);
@@ -40,7 +41,9 @@ describe("race-aware cache policy", () => {
       expect(choose([saoPaulo], new Date("2026-07-05T22:00Z"))).toBe(7140);
       expect(choose([saoPaulo], new Date("2026-07-12T13:00Z"))).toBe(60);
       expect(choose([saoPaulo], new Date("2026-07-14T23:59Z"))).toBe(60);
-      expect(choose([saoPaulo], new Date("2027-07-12T13:00Z"))).toBe(604_800);
+      expect(choose([saoPaulo], new Date("2027-07-12T13:00Z"))).toBe(
+        choose === profileRevalidateSeconds ? PROFILE_REVALIDATE_SECONDS : ARCHIVE_REVALIDATE_SECONDS,
+      );
     }
   });
 

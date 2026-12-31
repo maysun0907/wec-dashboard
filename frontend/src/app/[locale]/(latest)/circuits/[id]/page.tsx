@@ -33,9 +33,10 @@ import {
 import { pageMetadataUrls } from "@/lib/page-metadata";
 import { ogImagePath } from "@/lib/og-image-path";
 import { parsePublicId } from "@/lib/public-routing";
+import { profileParams } from "@/lib/prerender";
 
 export function generateStaticParams() {
-  return [];
+  return profileParams("circuits");
 }
 
 type Params = { id: string };

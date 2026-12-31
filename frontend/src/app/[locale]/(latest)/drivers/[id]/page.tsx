@@ -1,3 +1,4 @@
+import { profileParams } from "@/lib/prerender";
 import { localizedDetailMetadata } from "@/lib/localized-detail-metadata";
 import type { Metadata } from "next";
 import { positionSummary } from "@/lib/result-position";
@@ -51,7 +52,7 @@ import { parsePublicId } from "@/lib/public-routing";
 import { driverSearchTitle } from "@/lib/detail-search-title";
 
 export function generateStaticParams() {
-  return [];
+  return profileParams("drivers");
 }
 
 type Params = { id: string };

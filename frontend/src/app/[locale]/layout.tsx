@@ -9,15 +9,14 @@ import { siteUrl } from "@/lib/site-url";
 import { isLocale, openGraphLocales } from "@/i18n/config";
 import "../globals.css";
 
-// Generate localized pages on first visit, not all languages × seasons ×
-// entities during deployment. No visitor preference participates in this key.
+// Only selected leaf routes opt into pre-rendering; all other localized
+// pages are generated on first visit, independent of visitor preference.
 export function generateStaticParams() {
   return [];
 }
 
-// Archive and editorial pages can be reused for a week. Reads of recent
-// calendars and live results lower the route TTL where needed.
-export const revalidate = 604800;
+// This is a ceiling: the shortest tagged read on each page wins.
+export const revalidate = 2419200;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

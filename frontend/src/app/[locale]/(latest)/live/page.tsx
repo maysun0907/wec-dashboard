@@ -35,6 +35,11 @@ import {
 import { tzForCircuit } from "@/lib/circuit-tz";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { eventDataRevalidateSeconds, isRaceWeek } from "@/lib/cache-policy";
+import { liveParams } from "@/lib/prerender";
+
+export function generateStaticParams() {
+  return liveParams();
+}
 
 type TimedSession = ReturnType<typeof classifySession>;
 
