@@ -1,4 +1,4 @@
-"""Resolve official Le Mans event-only entries without changing season eligibility."""
+"""Resolve official event-only entries without changing season eligibility."""
 import re
 
 from app import models
@@ -17,13 +17,25 @@ NAME_ALIASES = {"nicholas yelloly": "Nick Yelloly", "alexander quinn": "Alex Qui
                 "job van uitert": "Job van Uitert", "tobias lutke": "Tobias Lütke"}
 
 
+def _fuji_guests(event):
+    return event.date_start.isoformat() == "2013-10-20" and event.round == 6 and "Fuji" in event.name
+
+
 def apply_event_entries(db, event, records):
     """Upsert identified guests from a complete official race classification.
 
     Stable IDs survive full rebuilds. Crew attendance is limited to this round;
     guests are never added to the championship's required entrant coverage.
     """
-    if not re.search(r"24\s+Hours", event.name, re.I):
+    if _fuji_guests(event):
+        # Two local LMP2 crews were absent from the season roster. Reuse
+        # the chassis names already used by the other 2013 Nissan entries.
+        chassis = {"27": "Zytek Z11SN", "47": "Morgan LMP2"}
+        records = [{**r, "VEHICLE": chassis[r["NUMBER"]]} for r in records
+                   if r.get("NUMBER") in chassis and r.get("CLASS") == "LMP2"]
+        if len(records) != 2:
+            raise ValueError("Missing Fuji event entries")
+    elif not re.search(r"24\s+Hours", event.name, re.I):
         return 0
     numbers = [r.get("NUMBER", "").strip() for r in records]
     if not records or any(not n.isdigit() for n in numbers) or len(set(numbers)) != len(numbers):
@@ -91,7 +103,7 @@ def apply_event_entries(db, event, records):
 def enrich_event_entries(db, season_id, year):
     count = 0
     for event in db.query(models.Event).filter_by(season_id=season_id):
-        if not re.search(r"24\s+Hours", event.name, re.I):
+        if not _fuji_guests(event) and not re.search(r"24\s+Hours", event.name, re.I):
             continue
         params = alkamel.resolve_event_params(year, event.round)
         selected = alkamel._list_race_csvs(*params) if params else None

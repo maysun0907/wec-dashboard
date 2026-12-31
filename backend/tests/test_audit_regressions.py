@@ -753,6 +753,31 @@ def test_archive_rotation_keeps_previous_season_in_appeal_window():
     assert selected == {2023, 2024, 2025}
 
 
+def test_profile_index_includes_each_participating_season_once(db):
+    from app.routers.seasons import profile_years
+    season, _, rc, drivers = fixture_rows(db)
+    team = db.query(models.Team).one()
+    another = models.Car(season_id=season.id, team_id=team.id, race_class_id=rc.id, number="9")
+    db.add(another)
+    db.flush()
+    db.add(models.CarDriver(driver_id=drivers[0].id, car_id=another.id, season_id=season.id))
+    db.flush()
+    assert profile_years(db) == {"teams": {team.id: [2020]},
+                                 "drivers": {d.id: [2020] for d in drivers}}
+
+
+def test_driver_standings_keep_ties_but_reject_conflicting_transfers():
+    from bs4 import BeautifulSoup
+    html = """<table><tr><th>Pos.</th><th>Driver</th><th>Car</th><th>Points</th></tr>
+        <tr><td rowspan="2">1</td><td rowspan="2">Driver A</td><td>7</td><td>25</td></tr>
+        <tr><td>9</td><td>25</td></tr>
+        <tr><td>1</td><td>Driver B</td><td>8</td><td>25</td></tr></table>"""
+    rows = wikipedia.parse_standings_drivers(BeautifulSoup(html, "lxml").table, "LMP2")
+    assert [(r["name"], r["points"]) for r in rows] == [("Driver A", 25), ("Driver B", 25)]
+    with pytest.raises(wikipedia.SourceDataError, match="conflicting"):
+        wikipedia.parse_standings_drivers(BeautifulSoup(html.replace("25", "21", 1), "lxml").table, "LMP2")
+
+
 def test_archive_partial_standings_roll_back_previous_snapshot(db, monkeypatch):
     from app.ingest import archive
     season, _, rc, drivers = fixture_rows(db)

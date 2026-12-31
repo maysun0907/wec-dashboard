@@ -19,6 +19,7 @@ CIRCUIT_TIMEZONE: dict[str, str] = {
     "Interlagos Circuit": "America/Sao_Paulo",
     "Autódromo José Carlos Pace": "America/Sao_Paulo",
     "Circuit of the Americas": "America/Chicago",
+    "Autódromo Hermanos Rodríguez": "America/Mexico_City",
     "Sebring International Raceway": "America/New_York",
     "Fuji Speedway": "Asia/Tokyo",
     "Shanghai International Circuit": "Asia/Shanghai",
