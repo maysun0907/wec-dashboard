@@ -197,6 +197,27 @@ describe("API cache overrides", () => {
     return fetchMock;
   };
 
+  it("expires only careers spanning the amended year, with a safe index fallback", async () => {
+    vi.stubEnv("CACHE_REVALIDATION_SECRET", "x".repeat(32));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-10T12:00Z"));
+    const fetchMock = vi.fn(async (input: string, init?: NextFetchInit) => {
+      void init;
+      const path = new URL(input).pathname;
+      if (path.endsWith("/profiles")) return Response.json({ drivers: { 7: [2016, 2025] } });
+      if (path.endsWith("/events")) return Response.json([ev(1, "2026-07-12", "2026-07-12")]);
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await getDriver(7);
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("/drivers/7?revision=career-v2"),
+      expect.objectContaining({ next: { revalidate: 60,
+        tags: ["wec:profile-roster", "wec:season:2016", "wec:season:2025"] } }));
+    await getTeam(12);
+    expect(fetchMock).toHaveBeenLastCalledWith(expect.stringContaining("/teams/12"),
+      expect.objectContaining({ next: { revalidate: 60, tags: ["wec:career", "wec:season:latest"] } }));
+  });
+
   it("preserves the existing session and standings cache defaults", async () => {
     const fetchMock = stubFetch();
 
@@ -311,7 +332,7 @@ describe("API cache overrides", () => {
       async (input: string | URL | Request, _init?: NextFetchInit) => {
         void _init;
         const event = ev(1, "2026-07-12", "2026-07-12");
-        const body = /\/api\/v1\/events(?:\?year=\d+)?$/.test(String(input))
+        const body = new URL(String(input)).pathname === "/api/v1/events"
           ? [event]
           : { ...event, sessions: [] };
         return new Response(JSON.stringify(body), { status: 200 });

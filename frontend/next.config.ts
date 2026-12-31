@@ -8,6 +8,11 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Keep the build below the API admission budget, including cold caches.
+  experimental: {
+    staticGenerationMaxConcurrency: 3,
+    staticGenerationMinPagesPerWorker: 6000,
+  },
   poweredByHeader: false,
   env: { WEC_PUBLIC_IMAGE_INDEX: JSON.stringify(publicImages(path.join(__dirname, "public"))) },
   // WEC's 2018–19 Super Season is stored by its ending year. Canonicalize

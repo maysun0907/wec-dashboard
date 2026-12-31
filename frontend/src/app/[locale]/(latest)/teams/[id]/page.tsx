@@ -1,3 +1,4 @@
+import { profileParams } from "@/lib/prerender";
 import { localizedDetailMetadata } from "@/lib/localized-detail-metadata";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -51,7 +52,7 @@ import { parsePublicId } from "@/lib/public-routing";
 import { teamSearchTitle } from "@/lib/detail-search-title";
 
 export function generateStaticParams() {
-  return [];
+  return profileParams("teams");
 }
 
 type Params = { id: string };

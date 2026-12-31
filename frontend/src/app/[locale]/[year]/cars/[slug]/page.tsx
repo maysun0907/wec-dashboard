@@ -1,3 +1,4 @@
+import { carParams } from "@/lib/prerender";
 import { localizedDetailMetadata } from "@/lib/localized-detail-metadata";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -37,7 +38,7 @@ import { isCarSlug } from "@/lib/public-routing";
 import { ogImagePath } from "@/lib/og-image-path";
 
 export function generateStaticParams() {
-  return [];
+  return carParams();
 }
 
 type Props = SeasonPageProps<{ slug: string }>;

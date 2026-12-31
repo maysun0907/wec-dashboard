@@ -9,9 +9,9 @@ import { loadOgFonts } from "@/lib/og-fonts";
 export const alt = "WEC Dashboard - Manufacturer";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
-// Share a single card across locales. Data tags can expire it before the weekly fallback.
+// Share a single card across locales. Catalog updates expire it sooner.
 export const dynamic = "force-static";
-export const revalidate = 604800;
+export const revalidate = 2419200;
 
 type Params = { id: string };
 
