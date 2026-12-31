@@ -5,6 +5,52 @@ import pytest
 from app.ingest import alkamel as a
 from app.ingest.snapshot import source_snapshot
 
+
+def test_test_day_does_not_shift_the_2013_championship(monkeypatch):
+    folders = ["05_CIRCUIT OF THE AMERICAS TEST", "06_CIRCUIT OF THE AMERICAS",
+               "07_FUJI SPEED WAY", "08_SHANGHAI", "09_BAHRAIN"]
+    monkeypatch.setattr(a, "_fetch", lambda _: "<app-root></app-root>")
+    monkeypatch.setattr(a, "_cloud_paths", lambda _: [f"Results/03_2013/{p}/file" for p in folders])
+    monkeypatch.setattr(a, "_season_param_for_year", lambda _: "03_2013")
+    for rnd, folder in enumerate(folders[1:], 5):
+        assert a.resolve_event_params(2013, rnd) == ("03_2013", folder)
+    assert a._championship_round("07_2017", folders[2]) == 7
+
+
+def test_legacy_full_hour_is_scoped_to_reconciled_events(monkeypatch):
+    path = "Results/07_2017/09_BAHRAIN%20INTERNATIONAL%20CIRCUIT/210_FIA%20WEC/201711181600_Race/"
+    name = "Hour%206/05_Classification_Race_Hour%206.CSV"
+    link = f'<a href="{path}{name}">race</a>'
+    monkeypatch.setattr(a, "_event_html", lambda *_: link)
+    params = ("07_2017", "09_BAHRAIN INTERNATIONAL CIRCUIT")
+    selected = a._list_race_csvs(*params)
+    assert a.race_result_status(selected[1], "6 Hours of Bahrain") == "completed"
+    assert a._list_race_csvs("06_2016", "08_OTHER") is None
+    monkeypatch.setattr(a, "_event_html", lambda *_: link.replace("Hour%206", "Hour%205"))
+    assert a._list_race_csvs(*params) is None
+    assert a._list_race_csvs(*params, selected[1]) == selected
+
+
+def test_archive_start_requires_exact_weekend_and_uses_first_group(monkeypatch):
+    from types import SimpleNamespace
+    from datetime import date, datetime
+    root = "Results/06_2016/03_LE MANS/"
+    folders = ["126_24 Heures du Mans/201606181500_Race",
+               "126_24 Heures du Mans/201606161900_Qualifying Practice 2",
+               "126_24 Heures du Mans/201606152200_Qualifying Practice 1",
+               "00_FIA WEC - TEST DAY/201606011100_Qualifying"]
+    monkeypatch.setattr(a, "_cloud_paths", lambda _: [root + f + "/file" for f in folders])
+    weekend = a.archive_starts("06_2016")[3]
+    event = SimpleNamespace(id=17, date_start=date(2016, 6, 18), date_end=date(2016, 6, 19),
+                            circuit=SimpleNamespace(name="Circuit de la Sarthe"))
+    session = SimpleNamespace(type="Q", start_time=None)
+    assert not a.fill_archive_starts(event, [session], {**weekend, "RACE": "201609181500"})
+    assert a.fill_archive_starts(event, [session], weekend) == 1
+    assert session.start_time == datetime(2016, 6, 15, 20)
+    assert not a.fill_archive_starts(event, [session], {**weekend, "Q": "201606152300"})
+    with pytest.raises(ValueError, match="outside event"):
+        a._weekend_start(event, "201610021010", "Europe/Paris")
+
 PREFIX = '15_2026/07_BARCELONA-CATALUNYA/688_FIA WEC/202610181200_Race/06_Hour 6/'
 FINAL = PREFIX + '03_Classification_Race_Hour 6_Final.CSV'
 ANALYSIS = PREFIX + '23_Analysis_Race_Hour 6.CSV'

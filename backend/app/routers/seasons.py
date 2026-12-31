@@ -8,6 +8,22 @@ from app.sitemap import sitemap_inventory
 router = APIRouter(prefix="/seasons", tags=["seasons"])
 
 
+@router.get("/profiles")
+def profile_years(db: Session = Depends(get_db)) -> dict[str, dict[int, list[int]]]:
+    """A small dependency index, not the latest-season sitemap roster."""
+    result = {"drivers": {}, "teams": {}}
+    for key, column, model in (
+        ("drivers", models.CarDriver.driver_id, models.CarDriver),
+        ("teams", models.Car.team_id, models.Car),
+    ):
+        rows = (db.query(column, models.Season.year)
+                .join(models.Season, model.season_id == models.Season.id)
+                .distinct().order_by(column, models.Season.year))
+        for entity_id, year in rows:
+            result[key].setdefault(entity_id, []).append(year)
+    return result
+
+
 @router.get("/sitemap", response_model=schemas.SitemapInventory)
 def discovery(db: Session = Depends(get_db)) -> schemas.SitemapInventory:
     return sitemap_inventory(db)

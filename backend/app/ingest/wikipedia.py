@@ -1079,6 +1079,9 @@ def parse_standings_drivers(table: Tag, race_class: str) -> list[dict]:
         return []
 
     out: list[dict] = []
+    # A driver who changed cars may span multiple rows. Keep shared
+    # positions (co-drivers) but never count an expanded rowspan twice.
+    seen: dict[str, tuple[int, float]] = {}
     for row in rows[1:]:
         if len(row) < len(header):
             continue
@@ -1089,9 +1092,16 @@ def parse_standings_drivers(table: Tag, race_class: str) -> list[dict]:
             pts = float(row[pts_idx].replace(",", ""))
         except (ValueError, IndexError):
             continue
+        name = row[cols["Driver"]]
+        score = (int(pos_raw), pts)
+        if name in seen:
+            if seen[name] != score:
+                raise SourceDataError(f"conflicting {race_class} standings for {name}")
+            continue
+        seen[name] = score
         out.append({
-            "position": int(pos_raw),
-            "name": row[cols["Driver"]],
+            "position": score[0],
+            "name": name,
             "race_class": race_class,
             "points": pts,
         })
@@ -2068,7 +2078,7 @@ def ingest(year: int = DEFAULT_YEAR, url: str = DEFAULT_URL) -> dict:
             soup, db, season.id, race_class_ids
         )
         after_event_id = _last_completed_event_id(db, season.id)
-        if year == current_utc_year() and after_event_id is not None:
+        if (year >= 2026 or year == current_utc_year()) and after_event_id is not None:
             # The current official FIA page is server-rendered and carries
             # the authoritative championship tables, including zero-point
             # entrants and manufacturer-specific eligibility rules.
@@ -2108,6 +2118,14 @@ def ingest(year: int = DEFAULT_YEAR, url: str = DEFAULT_URL) -> dict:
                 db, season.id, year
             )
             alkamel_race_n = enrich_race_results(db, season.id, year)
+            if year < current_utc_year():
+                from app.ingest.alkamel import archive_starts, fill_archive_starts, _season_param_for_year
+                key = _season_param_for_year(year)
+                if key:
+                    weekends = archive_starts(key)
+                    for event in db.query(models.Event).filter_by(season_id=season.id):
+                        sessions = db.query(models.Session).filter_by(event_id=event.id, start_time=None)
+                        fill_archive_starts(event, sessions, weekends.get(event.round, {}))
             alkamel_weather_n = enrich_session_weather(db, season.id, year)
         except Exception as exc:  # pragma: no cover - network
             # Wikipedia was rebuilt above; accepting a failed official pass

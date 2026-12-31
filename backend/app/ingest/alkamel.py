@@ -58,6 +58,15 @@ def _timestamp_to_utc(stamp: str, circuit_tz: str | None) -> datetime | None:
         .replace(tzinfo=None)
     )
 
+
+def _weekend_start(event: models.Event, stamp: str, timezone_name: str | None) -> datetime:
+    from app.ingest.fiawec_schedule import is_session_time_within_event_window
+
+    start = _timestamp_to_utc(stamp, timezone_name)
+    if start is None or not is_session_time_within_event_window(event.date_start, event.date_end, start):
+        raise ValueError(f"Timing outside event {event.id}: {stamp}")
+    return start
+
 USER_AGENT = "wec-dashboard/0.1 (open-source dashboard for FIA WEC fans)"
 BASE = "https://fiawec.alkamelsystems.com"
 CLOUD = "https://files.alkamelcloud.com"
@@ -192,6 +201,64 @@ def _season_param_for_year(year: int) -> str | None:
             or next((v for label, v in options if split.fullmatch(label.strip()) and v), None))
 
 
+def _championship_round(season: str, folder: str) -> int:
+    number = int(folder.split("_", 1)[0])
+    # Folder 05 was a test, not a round. COTA is round 5 (folder 06);
+    # blindly using the prefix assigned three weekends to the next GP.
+    if season == "03_2013" and number == 5 and folder.endswith(" TEST"):
+        return 0
+    if season == "03_2013" and number >= 6:
+        return number - 1
+    return number
+
+
+def archive_starts(season: str) -> dict[int, dict[str, str]]:
+    """Earliest official session folders, including pre-cloud Le Mans formats.
+
+    A split qualifying session starts with the first group. Do not pick up
+    combined classifications, test days, support series or post-race tests.
+    """
+    starts: dict[int, dict[str, str]] = {}
+    for path in _cloud_paths(season):
+        parts = unquote(path).split("/")
+        if len(parts) < 6 or not re.match(r"^\d{2}_", parts[2]):
+            continue
+        if not re.fullmatch(r"(?:\d+_)?FIA WEC(?: \([^/]*24 [^/]*MANS\))?|126_24 Heures du Mans",
+                            parts[3], re.I):
+            continue
+        stamp, _, name = parts[4].partition("_")
+        if not re.fullmatch(r"\d{12}", stamp):
+            continue
+        if name == "Race":
+            kind = "RACE"
+        elif name.startswith("Qualifying") and "after" not in name.lower():
+            kind = "Q"
+        elif re.fullmatch(r"Free Practice [1-4]", name):
+            kind = f"FP{name[-1]}"
+        else:
+            continue
+        weekend = starts.setdefault(_championship_round(season, parts[2]), {})
+        if kind == "RACE" and kind in weekend and weekend[kind] != stamp:
+            raise ValueError(f"Ambiguous race time: {parts[2]}")
+        weekend[kind] = min(weekend.get(kind, stamp), stamp)
+    return starts
+
+
+def fill_archive_starts(event, sessions, weekend):
+    """Only backfill missing times for an exact race-date match."""
+    if weekend.get("RACE", "")[:8] != event.date_start.strftime("%Y%m%d"):
+        return 0
+    zone = tz_for_circuit(event.circuit.name)
+    if zone == "UTC":
+        return 0
+    filled = 0
+    for session in sessions:
+        if session.start_time is None and session.type in weekend:
+            session.start_time = _weekend_start(event, weekend[session.type], zone)
+            filled += 1
+    return filled
+
+
 def _event_options_for_season(season_param: str) -> list[tuple[int, str]]:
     """Return [(round_num, evvent_param)] for the given season. Round
     is parsed from the leading 'NN_' prefix on each option value."""
@@ -205,14 +272,13 @@ def _event_options_for_season(season_param: str) -> list[tuple[int, str]]:
         if not _is_cloud_portal(html):
             raise ValueError("Al Kamel event selector missing")
         names = {unquote(p).split("/")[2] for p in _cloud_paths(season_param)}
-        return sorted((int(m.group(1)), name) for name in names
-                      if (m := re.match(r"^(\d{1,2})_", name)))
+        return sorted((_championship_round(season_param, name), name) for name in names
+                      if re.match(r"^\d{1,2}_", name))
     out: list[tuple[int, str]] = []
     for opt in sel.find_all("option"):
         value = opt.get("value") or opt.get("Value") or ""
-        m = re.match(r"^(\d{1,2})_", value)
-        if m:
-            out.append((int(m.group(1)), value))
+        if re.match(r"^\d{1,2}_", value):
+            out.append((_championship_round(season_param, value), value))
     return out
 
 
@@ -391,9 +457,16 @@ def parse_weather_summary(text: str) -> dict[str, float | str | None]:
 # next to it covers the whole race.
 _RACE_HOUR_RE = re.compile(
     r"Results/[^/]+/[^/]+/(\d+_FIA%20WEC)/(\d{12})_Race/"
-    r"(\d{2})_Hour%20(\d+)/",
+    r"(?:(\d{2})_)?Hour%20(\d+)/",
     re.IGNORECASE,
 )
+
+# Before 2018 several incompatible classification formats coexist. Only
+# consume verified full-race publications with reconciled entry lists.
+_LEGACY_RACES = {
+    ("03_2013", "07_FUJI SPEED WAY"): "201310201100",
+    ("07_2017", "09_BAHRAIN INTERNATIONAL CIRCUIT"): "201711181600",
+}
 
 
 def _list_race_csvs(
@@ -409,6 +482,7 @@ def _list_race_csvs(
     by_hour: dict[int, tuple[str, str, str]] = {}
     classifications: dict[int, str] = {}
     analyses: dict[int, str] = {}
+    legacy_stamp = _LEGACY_RACES.get((season_param, evvent_param))
     # The portal can temporarily omit a previously published final-hour file.
     # Revalidate its actual contents instead of falling back to a live hour.
     # Only accept a stored URL owned by this exact official season/event.
@@ -419,8 +493,9 @@ def _list_race_csvs(
             source_path = source_path.replace("/wec/results/", "/Results/", 1)
         match = re.fullmatch(
             re.escape(f"/Results/{season_param}/{evvent_param}/")
-            + r"\d+_FIA WEC/(\d{12})_Race/\d{2}_Hour (\d+)/"
-              r"(?:03|90)_Classification_Race[^/]*\.CSV",
+            + (rf"\d+_FIA WEC/({legacy_stamp})_Race/Hour (6)/05_" if legacy_stamp else
+               r"\d+_FIA WEC/(\d{12})_Race/\d{2}_Hour (\d+)/(?:03|90)_")
+            + r"Classification_Race[^/]*\.CSV",
             source_path, re.IGNORECASE,
         )
         if (source.scheme == "https" and source.netloc in (urlsplit(BASE).netloc, "files.alkamelcloud.com")
@@ -440,15 +515,19 @@ def _list_race_csvs(
             continue
         hour = int(m.group(4))
         timestamp = m.group(2)
+        legacy = m.group(3) is None
+        if legacy and (timestamp != legacy_stamp or hour != 6):
+            continue
         by_hour.setdefault(hour, (timestamp, "", ""))
-        if re.match(r"^(03|90)_Classification_Race", fname, re.IGNORECASE):
+        if re.match(r"^05_Classification_Race" if legacy else r"^(03|90)_Classification_Race",
+                    fname, re.IGNORECASE):
             candidate = _document_url(html, href)
             previous = classifications.get(hour)
             # Prefer an explicitly amended/final document over a provisional
             # sibling regardless of the order of links in the listing.
             if previous is None or classification_priority(candidate) > classification_priority(previous):
                 classifications[hour] = candidate
-        elif re.match(r"^23_Analysis_Race", fname, re.IGNORECASE):
+        elif not legacy and re.match(r"^23_Analysis_Race", fname, re.IGNORECASE):
             analyses[hour] = _document_url(html, href)
     if not classifications:
         return None
@@ -875,6 +954,9 @@ def _format_driver_name(raw: str) -> str:
     """Al Kamel stores names as 'First LASTNAME' — the surname is upper
     case and separated by a space. Title-case the surname so display
     matches our other sources ('Sébastien BUEMI' → 'Sébastien Buemi')."""
+    # The 2013 Fuji practice analysis misspells the name on the entry list.
+    if raw.strip().casefold() == "tsuigio matsuda":
+        return "Tsugio Matsuda"
     parts = raw.split()
     if not parts:
         return raw
@@ -1048,7 +1130,7 @@ def enrich_qualifying_drivers(
             loaded.append((entry, document))
         # Published timing folders capture the actual session start, including
         # delays and split-class sessions absent from the advance timetable.
-        q_session.start_time = _timestamp_to_utc(stamp, circuit_tz)
+        q_session.start_time = _weekend_start(ev, stamp, circuit_tz)
         for row in results:
             if by_car_number[row.car.number] is not row:
                 # Some source tables repeat a car (e.g. amended grids).
@@ -1267,6 +1349,8 @@ def ingest_practice_results(
                 session_types is not None and kind not in session_types
             ):
                 continue
+            for entry in entries:
+                _weekend_start(ev, entry[4], circuit_tz)
             rows, analysis, timestamp = _practice_snapshot(entries)
             classification_url = ", ".join(entry[2] for entry in entries)
             session = sessions_by_kind.get(kind)
@@ -1524,7 +1608,8 @@ def enrich_race_results(
         )
         if race_csvs is None:
             continue
-        _ts, classification_url, analysis_url = race_csvs
+        stamp, classification_url, analysis_url = race_csvs
+        start = _weekend_start(ev, stamp, tz_for_circuit(ev.circuit.name))
         try:
             classification_rows = _parse_race_classification(
                 _fetch(classification_url)
@@ -1558,6 +1643,8 @@ def enrich_race_results(
             record_revision(db, scope=f"race:{race_session.id}", source_url=classification_url,
                             payload={"status": incoming_status, "rows": classification_rows})
         race_session.result_status = incoming_status
+        if race_session.start_time is None:
+            race_session.start_time = start
         race_session.result_source_url = classification_url
         race_session.results_updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
