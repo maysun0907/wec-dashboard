@@ -92,9 +92,9 @@ app.ingest.wikipedia` — that fans out into the full pipeline:
    timing-portal CSVs.
 3. **fiawec.com schedule** — session start times for upcoming rounds
    whose Wikipedia article is still a stub.
-4. **Published standings** — the current season is mirrored from FIA WEC's
-   official championship tables; archived seasons use Wikipedia. Every
-   current table and roster identity is validated before replacement, so a
+4. **Published standings** — seasons from 2026 onward keep FIA WEC's
+   official championship tables after rollover; earlier archives use Wikipedia.
+   Each official table and roster identity is validated before replacement, so a
    partial source response cannot overwrite the last good standings.
 5. **fiawec.com asset URLs** (`app.ingest.fiawec_assets`) — official
    manufacturer logos, car-render PNGs, circuit-layout PNGs and round

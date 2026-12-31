@@ -755,15 +755,30 @@ def test_archive_rotation_keeps_previous_season_in_appeal_window():
 
 def test_profile_index_includes_each_participating_season_once(db):
     from app.routers.seasons import profile_years
-    season, _, rc, drivers = fixture_rows(db)
+    season, circuit, rc, drivers = fixture_rows(db)
     team = db.query(models.Team).one()
+    team.manufacturer = models.Manufacturer(name="Brand")
     another = models.Car(season_id=season.id, team_id=team.id, race_class_id=rc.id, number="9")
     db.add(another)
     db.flush()
     db.add(models.CarDriver(driver_id=drivers[0].id, car_id=another.id, season_id=season.id))
     db.flush()
-    assert profile_years(db) == {"teams": {team.id: [2020]},
+    assert profile_years(db) == {"teams": {team.id: [2020]}, "circuits": {circuit.id: [2020]},
+                                 "manufacturers": {team.manufacturer_id: [2020]},
                                  "drivers": {d.id: [2020] for d in drivers}}
+
+
+def test_unclassified_cars_follow_ranked_cars(db):
+    from app.routers.events import session_results
+    season, _, rc, _ = fixture_rows(db)
+    session_id = db.query(models.Session).first().id
+    car = models.Car(season_id=season.id, team_id=db.query(models.Team).one().id,
+                     race_class_id=rc.id, number="92")
+    db.add(car)
+    db.flush()
+    db.add(models.SessionResult(session_id=session_id, car_id=car.id, position=0, status="Not classified"))
+    db.flush()
+    assert [(row.position, row.class_position) for row in session_results(session_id, db)] == [(1, 1), (0, 0)]
 
 
 def test_driver_standings_keep_ties_but_reject_conflicting_transfers():
