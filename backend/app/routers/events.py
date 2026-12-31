@@ -124,7 +124,9 @@ def session_results(
             joinedload(models.SessionResult.car).joinedload(models.Car.race_class),
         )
         .filter(models.SessionResult.session_id == session_id)
-        .order_by(models.SessionResult.position)
+        # Zero is the unclassified sentinel, not a result ahead of P1.
+        .order_by(models.SessionResult.position <= 0, models.SessionResult.position,
+                  models.SessionResult.id)
         .all()
     )
 
@@ -163,7 +165,7 @@ def session_results(
     by_class: dict[int, list[models.SessionResult]] = {}
     for r in results:
         class_pos_by_id[r.id] = 0
-        if is_classified(r.status):
+        if r.position > 0 and is_classified(r.status):
             by_class.setdefault(r.car.race_class_id, []).append(r)
     for rows_in_class in by_class.values():
         rows_in_class.sort(key=lambda r: r.position)
