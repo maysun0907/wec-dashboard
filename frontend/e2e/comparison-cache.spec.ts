@@ -109,7 +109,11 @@ test("completed-season simulator and tool queries share a public ISR shell", asy
     const shared = await request.get(`${path}?${query}`);
     expect(base.ok(), path).toBe(true);
     expect(shared.headers()["x-nextjs-cache"], path).toBe("HIT");
-    expect(shared.headers()["cache-control"], path).toContain("s-maxage=604800,");
+    // Only the season picker reads just the season inventory. With collector
+    // notifications enabled its fallback extends from one week to four.
+    const ttl = path === "/en/seasons/compare" ? /s-maxage=(604800|2419200),/ : /s-maxage=604800,/;
+    expect(shared.headers()["cache-control"], path).toMatch(ttl);
+    expect(shared.headers()["cache-control"]).toBe(base.headers()["cache-control"]);
     expect(await base.text()).toBe(await shared.text());
   }
 });

@@ -11,7 +11,9 @@ const nextConfig: NextConfig = {
   // Keep the build below the API admission budget, including cold caches.
   experimental: {
     staticGenerationMaxConcurrency: 3,
-    staticGenerationMinPagesPerWorker: 6000,
+    staticGenerationMinPagesPerWorker: 16000,
+    // Consolidate small client chunks while keeping large shared bundles reusable.
+    turbopackChunking: { minChunkSize: 100000, maxChunkCountPerGroup: 8 },
   },
   poweredByHeader: false,
   env: { WEC_PUBLIC_IMAGE_INDEX: JSON.stringify(publicImages(path.join(__dirname, "public"))) },
@@ -26,6 +28,12 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // Only files in public/. Numeric profile URLs and seasonal pages must
+      // retain their own ISR policy, even when the parent paths overlap.
+      ...["/wec-logo.png", "/:folder(cars|drivers|circuits)/:image([a-zA-Z0-9_-]+\\.(?:webp|png|jpg|svg))"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      })),
       {
         source: "/(.*)",
         headers: [

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCALES } from "@/i18n/config";
-import { carParams, liveParams, profileParams, raceParams, standingsParams } from "./prerender";
+import {
+  carCardParams, carParams, localeParams, profileCardParams,
+  profileParams, raceCardParams, raceParams, seasonParams,
+} from "./prerender";
 import { getEvents, getSitemapSnapshot, profileYears } from "./api";
 
 vi.mock("./api", () => ({ getEvents: vi.fn(), getSitemapSnapshot: vi.fn(), profileYears: vi.fn() }));
@@ -32,7 +35,11 @@ describe("production page warmup", () => {
     vi.stubEnv("CACHE_REVALIDATION_SECRET", "x".repeat(32));
     vi.setSystemTime(new Date("2026-06-12T00:00Z"));
     expect(await profileParams("drivers")).toEqual([]);
-    expect(await liveParams()).toEqual([]);
+    expect(await profileCardParams("teams")).toEqual([]);
+    expect(await carCardParams()).toEqual([]);
+    expect(await raceCardParams()).toEqual([]);
+    expect(await seasonParams()).toEqual([]);
+    expect(await localeParams()).toEqual([]);
     vi.mocked(getEvents).mockRejectedValue(new Error("offline"));
     expect(await raceParams()).toEqual([]);
     expect(profileYears).not.toHaveBeenCalled();
@@ -51,11 +58,27 @@ describe("production page warmup", () => {
     });
     expect(await profileParams("drivers")).toEqual(LOCALES.map((locale) => ({ id: "32", locale })));
     expect(await profileParams("teams")).toHaveLength(160 * LOCALES.length);
+    expect(await profileCardParams("teams")).toHaveLength(160);
+    expect(await profileCardParams("drivers")).toEqual([{ id: "32" }]);
     expect(await raceParams()).toContainEqual({ id: "123", locale: "ko" });
     expect(await carParams()).toEqual(LOCALES.map((locale) => ({ year: "2026", slug: "a-car", locale })));
-    expect(await standingsParams()).toContainEqual({ year: "2026", locale: "ja" });
-    expect(await liveParams()).toHaveLength(LOCALES.length);
+    expect(await seasonParams()).toContainEqual({ year: "2026", locale: "ja" });
+    expect(await localeParams()).toHaveLength(LOCALES.length);
     vi.mocked(profileYears).mockRejectedValue(new Error("offline"));
     expect(await profileParams("drivers")).toEqual([]);
+  });
+
+  it("warms historical cars in every language but renders one card per model or event", async () => {
+    vi.mocked(getSitemapSnapshot).mockResolvedValue({
+      drivers: [], teams: [], manufacturers: [], circuits: [],
+      seasons: [2026, 2024, 2022, 2012, 2011].map((year) => ({
+        year, events: [year, 0], cars: ["a-car", "bad/slug", "car-" + year],
+      })),
+    });
+    expect(await seasonParams()).toHaveLength(4 * LOCALES.length);
+    expect(await carParams()).toHaveLength(8 * LOCALES.length);
+    expect(await carParams()).toContainEqual({ year: "2012", locale: "ja", slug: "a-car" });
+    expect(await carCardParams()).toEqual(["a-car", "car-2026", "car-2024", "car-2022", "car-2012"].map((slug) => ({ slug })));
+    expect(await raceCardParams()).toEqual(["2026", "2024", "2022", "2012"].map((id) => ({ id })));
   });
 });

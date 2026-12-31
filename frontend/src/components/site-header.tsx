@@ -39,7 +39,7 @@ export async function SiteHeader({ selected }: { selected: number | null }) {
         <SiteNav seasonYear={publicSeasonYear} />
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <LocaleSwitcher />
-          <SeasonSwitcher seasons={seasons} selected={selected} />
+          <SeasonSwitcher years={seasons.map(({ year }) => year)} selected={selected} />
           <SiteSearch key={publicSeasonYear} year={publicSeasonYear} />
           <MobileMenu seasonYear={publicSeasonYear} />
         </div>

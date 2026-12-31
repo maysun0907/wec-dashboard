@@ -12,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type Season } from "@/lib/api";
 import {
   localeOrDefault,
   parsePublicPath,
@@ -22,12 +21,12 @@ import {
 const LATEST_VALUE = "latest";
 
 type Props = {
-  seasons: Season[];
+  years: number[];
   /** Current pinned year, or null when the user is on "latest". */
   selected: number | null;
 };
 
-export function SeasonSwitcher({ seasons, selected }: Props) {
+export function SeasonSwitcher({ years, selected }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const locale = localeOrDefault(useLocale());
@@ -38,17 +37,14 @@ export function SeasonSwitcher({ seasons, selected }: Props) {
   const activeYear = routed ? routed.year : selected;
   const value = activeYear === null ? LATEST_VALUE : String(activeYear);
 
-  if (seasons.length === 0) return null;
-  // Don't bother rendering a switcher for a single-season database.
-  if (seasons.length === 1) return null;
-
-  const latest = seasons[0]!;
+  if (years.length < 2) return null;
+  const latest = years[0]!;
 
   function handleChange(next: string) {
     const year = next === LATEST_VALUE ? null : Number(next);
     startTransition(() => {
       rememberSeason(year);
-      const destinationYear = year ?? latest.year;
+      const destinationYear = year ?? latest;
       const currentHref = `${pathname}${window.location.search}${window.location.hash}`;
       const nextHref = switchSeasonInPublicHref(
         currentHref,
@@ -67,13 +63,13 @@ export function SeasonSwitcher({ seasons, selected }: Props) {
         aria-label={t("seasonLabel")}
         data-season-switcher
       >
-        <SelectValue>{activeYear ?? latest.year}</SelectValue>
+        <SelectValue>{activeYear ?? latest}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end">
-        <SelectItem value={LATEST_VALUE}>{t("latest")} ({latest.year})</SelectItem>
-        {seasons.map((s) => (
-          <SelectItem key={s.id} value={String(s.year)}>
-            {s.year}
+        <SelectItem value={LATEST_VALUE}>{t("latest")} ({latest})</SelectItem>
+        {years.map((year) => (
+          <SelectItem key={year} value={String(year)}>
+            {year}
           </SelectItem>
         ))}
       </SelectContent>

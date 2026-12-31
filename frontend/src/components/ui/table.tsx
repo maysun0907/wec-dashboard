@@ -63,10 +63,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       data-slot="table-row"
-      className={cn(
-        "border-b border-border/65 transition-colors hover:bg-secondary/65 has-aria-expanded:bg-secondary/65 data-[state=selected]:bg-secondary",
-        className
-      )}
+      className={className}
       {...props}
     />
   )
@@ -76,10 +73,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
-      className={cn(
-        "h-9 px-2 text-left align-middle font-semibold whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
-        className
-      )}
+      className={className}
       {...props}
     />
   )
@@ -89,10 +83,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn(
-        "p-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
-        className
-      )}
+      className={className}
       {...props}
     />
   )

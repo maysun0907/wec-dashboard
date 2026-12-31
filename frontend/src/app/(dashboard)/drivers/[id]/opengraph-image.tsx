@@ -1,3 +1,4 @@
+import { profileCardParams } from "@/lib/prerender";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { parsePublicId } from "@/lib/public-routing";
@@ -12,6 +13,10 @@ export const contentType = OG_CONTENT_TYPE;
 // Share a single card across locales. Catalog updates expire it sooner.
 export const dynamic = "force-static";
 export const revalidate = 2419200;
+
+export function generateStaticParams() {
+  return profileCardParams("drivers");
+}
 
 type Params = { id: string };
 

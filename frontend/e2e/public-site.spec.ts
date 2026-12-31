@@ -116,10 +116,32 @@ test("switches use explicit URLs even without cookie storage", async ({ page }) 
 test("mobile navigation opens, navigates and closes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/en/2026");
-  await page.locator("[data-mobile-menu-trigger]").click();
+  const trigger = page.locator("[data-mobile-menu-trigger]");
+  await trigger.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
   await page.getByRole("dialog").getByRole("link", { name: "Races", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/2026\/races$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("local images cache in the browser without overriding public page cache rules", async ({ request }) => {
+  for (const path of ["/wec-logo.png", "/cars/ferrari-499p.webp", "/circuits/ita.svg"]) {
+    const image = await request.get(path);
+    expect(image.status(), path).toBe(200);
+    expect(image.headers()["content-type"]).toMatch(/^image\//);
+    expect(image.headers()["cache-control"]).toBe("public, max-age=86400, stale-while-revalidate=604800");
+  }
+  const [driver] = await (await request.get(`${api}/drivers?year=2026`)).json();
+  const profile = await request.get(`/en/drivers/${driver.id}`);
+  expect(profile.status()).toBe(200);
+  expect(profile.headers()["cache-control"]).toContain("s-maxage=");
+  expect(profile.headers()["cache-control"]).not.toContain("max-age=86400");
 });
 
 test("search returns real drivers and navigates without losing language", async ({ page }) => {

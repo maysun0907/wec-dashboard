@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
@@ -9,6 +10,10 @@ import { getEvents, getManufacturerProgression, getManufacturerStandings } from 
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("manufacturerCompare", "/manufacturers/compare", requireSeasonYear((await params).year));

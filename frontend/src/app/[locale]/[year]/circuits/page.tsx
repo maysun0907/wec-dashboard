@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { CalendarDate } from "@/components/calendar-date";
 import Image from "next/image";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -22,6 +23,10 @@ import {
 } from "@/lib/api";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("circuits", "/circuits", requireSeasonYear((await params).year));

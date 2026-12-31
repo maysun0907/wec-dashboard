@@ -36,9 +36,11 @@ type SelectedDriver = {
   photoUrl: string | null;
 };
 
+export type PickerDriver = Pick<DriverEntry, "id" | "name" | "carNumber" | "team" | "photoUrl" | "raceClass">;
+
 type Props = {
   selected: SelectedDriver[];
-  catalog: DriverEntry[];
+  catalog: PickerDriver[];
   available: RaceClass[];
   raceClass: RaceClass;
 };
@@ -57,7 +59,7 @@ export function DriverComparePicker({ selected, catalog, available, raceClass }:
   // already chosen. Keeping the comparison single-class avoids mixing
   // Hypercar's 38pt scoring with LMGT3's 25pt scoring on the same chart.
   const candidates = useMemo(() => {
-    const byId = new Map<number, DriverEntry>();
+    const byId = new Map<number, PickerDriver>();
     for (const entry of catalog) {
       if (entry.raceClass === raceClass && !selectedIds.has(entry.id)) byId.set(entry.id, entry);
     }

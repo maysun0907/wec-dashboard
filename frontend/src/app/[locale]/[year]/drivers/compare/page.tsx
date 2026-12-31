@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
@@ -9,6 +10,10 @@ import { getDriverStandings, getDrivers, getEvents } from "@/lib/api";
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("driverCompare", "/drivers/compare", requireSeasonYear((await params).year));
@@ -31,7 +36,14 @@ export default async function DriverComparePage({ params }: SeasonPageProps) {
       <PageHeader eyebrow={tSeasons("sideBySide")} title={t("compareDrivers")} description={t("compareDriversDesc")} />
       <ClientMessages sections={["drivers", "compare"]}>
         <Suspense fallback={<ComparisonLoading />}>
-          <DriverComparison key={year} year={year} catalog={catalog} standings={standings} />
+          <DriverComparison
+            key={year}
+            year={year}
+            catalog={catalog.map(({ id, name, carNumber, team, photoUrl, raceClass }) =>
+              ({ id, name, carNumber, team, photoUrl, raceClass }))}
+            standings={standings.map(({ driverId, driverName, raceClass, position, points }) =>
+              ({ driverId, driverName, raceClass, position, points }))}
+          />
         </Suspense>
       </ClientMessages>
     </div>

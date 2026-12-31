@@ -81,6 +81,23 @@ test("a historical classification without telemetry has no empty panels", async 
   await expect(page.getByText("Position chart", { exact: true })).toHaveCount(0);
 });
 
+test("a race shares one valid image across translations", async ({ request }) => {
+  const [race]: Event[] = await (await request.get(`${api}/events?year=2026`)).json();
+  const path = ogImagePath(`/races/${race.id}`);
+  for (const locale of ["en", "ja"]) {
+    const page = await request.get(`/${locale}/races/${race.id}`);
+    expect(page.status()).toBe(200);
+    const url = (await page.text()).match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+    expect(new URL(url!).pathname).toBe(path);
+  }
+  const image = await request.get(path);
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toBe("image/png");
+  const png = await image.body();
+  expect(png.toString("hex", 0, 8)).toBe("89504e470d0a1a0a");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+});
+
 test("missing race data does not generate a share image", async ({ request }) => {
   for (const id of ["invalid", "0", "999999999"]) {
     const response = await request.get(ogImagePath(`/races/${id}`));

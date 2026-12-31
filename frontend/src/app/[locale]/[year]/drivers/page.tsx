@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { ClientMessages } from "@/i18n/client-messages";
 import { getTranslations } from "next-intl/server";
 import {
@@ -20,6 +21,10 @@ import {
 } from "@/lib/api";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("drivers", "/drivers", requireSeasonYear((await params).year));

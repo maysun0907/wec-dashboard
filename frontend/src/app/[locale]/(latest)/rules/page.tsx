@@ -1,3 +1,4 @@
+import { localeParams } from "@/lib/prerender";
 import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isLocale } from "@/i18n/config";
@@ -17,6 +18,10 @@ import {
   faqSchema,
 } from "@/lib/json-ld";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
+
+export function generateStaticParams() {
+  return localeParams();
+}
 
 export const generateMetadata = () =>
   dashboardPageMetadata("rules", "/rules");
