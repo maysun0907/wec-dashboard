@@ -11,7 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { DriverComparePicker } from "@/components/driver-compare-picker";
+import { DriverComparePicker, type PickerDriver } from "@/components/driver-compare-picker";
 import type { FormSeries } from "@/components/form-compare-chart";
 import { PublicLink } from "@/components/public-link";
 import { ComparisonStatus } from "@/components/comparison-status";
@@ -22,7 +22,6 @@ import {
   getDriverComparison,
   RACE_CLASSES,
   type DriverDetail,
-  type DriverEntry,
   type DriverResult,
   type RaceClass,
   type StandingDriver,
@@ -33,8 +32,8 @@ type ComparedDriver = Pick<DriverDetail, "id" | "name" | "carNumber" | "photoUrl
 
 export function DriverComparison({ year, catalog, standings }: {
   year: number;
-  catalog: DriverEntry[];
-  standings: StandingDriver[];
+  catalog: PickerDriver[];
+  standings: Pick<StandingDriver, "driverId" | "driverName" | "raceClass" | "position" | "points">[];
 }) {
   const params = useSearchParams();
   const available = RACE_CLASSES.filter((cls) =>

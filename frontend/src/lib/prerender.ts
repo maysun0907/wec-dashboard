@@ -18,39 +18,51 @@ function localized<T extends object>(rows: T[]) {
 
 const profileLimits = { drivers: 720, teams: 160, circuits: 24, manufacturers: 40 };
 
-export async function profileParams(kind: keyof typeof profileLimits) {
+export async function profileCardParams(kind: keyof typeof profileLimits) {
   if (!(await shouldWarm())) return [];
   const index = await profileYears().catch(() => null);
   if (!index?.[kind]) return [];
   const ids = Object.keys(index[kind]).filter((id) => parsePublicId(id) !== null);
-  return localized(ids.slice(0, profileLimits[kind]).map((id) => ({ id })));
+  return ids.slice(0, profileLimits[kind]).map((id) => ({ id }));
+}
+
+export async function profileParams(kind: keyof typeof profileLimits) {
+  return localized(await profileCardParams(kind));
+}
+
+async function archiveSeasons() {
+  if (!(await shouldWarm())) return [];
+  const snapshot = await getSitemapSnapshot().catch(() => null);
+  return (snapshot?.seasons ?? []).filter((s) => isSeasonYear(s.year)).slice(0, 16);
+}
+
+export async function raceCardParams() {
+  const ids = (await archiveSeasons()).flatMap((s) => s.events);
+  return ids.map(String).filter((id) => parsePublicId(id) !== null)
+    .slice(0, 120).map((id) => ({ id }));
 }
 
 export async function raceParams() {
-  if (!(await shouldWarm())) return [];
-  const snapshot = await getSitemapSnapshot().catch(() => null);
-  if (!snapshot) return [];
-  const ids = snapshot.seasons.flatMap((s) => s.events);
-  return localized(ids.map(String).filter((id) => parsePublicId(id) !== null)
-    .slice(0, 120).map((id) => ({ id })));
+  return localized(await raceCardParams());
 }
 
-export async function standingsParams() {
-  if (!(await shouldWarm())) return [];
-  const snapshot = await getSitemapSnapshot().catch(() => null);
-  return localized((snapshot?.seasons ?? []).filter((s) => isSeasonYear(s.year)).slice(0, 16)
-    .map((s) => ({ year: String(s.year) })));
+export async function seasonParams() {
+  return localized((await archiveSeasons()).map((s) => ({ year: String(s.year) })));
 }
 
-export async function liveParams() {
+export async function localeParams() {
   return (await shouldWarm()) ? localized([{}]) : [];
 }
 
 export async function carParams() {
-  if (!(await shouldWarm())) return [];
-  const snapshot = await getSitemapSnapshot().catch(() => null);
-  if (!snapshot) return [];
-  return localized(snapshot.seasons.filter((s) => isSeasonYear(s.year)).slice(0, 3)
+  return localized((await archiveSeasons())
     .flatMap((s) => s.cars.filter(isCarSlug).slice(0, 25)
       .map((slug) => ({ year: String(s.year), slug }))));
+}
+
+// Cars can run for several years. A single share image serves every
+// appearance of a model, regardless of season or language.
+export async function carCardParams() {
+  const slugs = (await archiveSeasons()).flatMap((s) => s.cars.filter(isCarSlug));
+  return [...new Set(slugs)].slice(0, 140).map((slug) => ({ slug }));
 }

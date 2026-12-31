@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -18,6 +19,10 @@ import {
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("standingsSimulator", "/standings/simulator", requireSeasonYear((await params).year));

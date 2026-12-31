@@ -1,3 +1,4 @@
+import { localeParams } from "@/lib/prerender";
 import { ClientMessages } from "@/i18n/client-messages";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
@@ -7,6 +8,10 @@ import { PublicLink } from "@/components/public-link";
 import { SeasonComparison } from "@/components/season-comparison";
 import { getSeasons } from "@/lib/api";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
+
+export function generateStaticParams() {
+  return localeParams();
+}
 
 export const generateMetadata = () =>
   dashboardPageMetadata("seasonCompare", "/seasons/compare");

@@ -23,7 +23,7 @@ import {
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
-import { standingsParams } from "@/lib/prerender";
+import { seasonParams } from "@/lib/prerender";
 import {
   buildChampionshipSnapshot,
   type ChampionshipSnapshot,
@@ -34,7 +34,7 @@ import {
 } from "@/lib/standings";
 
 export function generateStaticParams() {
-  return standingsParams();
+  return seasonParams();
 }
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>

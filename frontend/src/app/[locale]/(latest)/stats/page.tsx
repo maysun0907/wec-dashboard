@@ -1,3 +1,4 @@
+import { localeParams } from "@/lib/prerender";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Trophy } from "lucide-react";
@@ -29,6 +30,10 @@ import {
   type StatRow,
 } from "@/lib/api";
 import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
+
+export function generateStaticParams() {
+  return localeParams();
+}
 
 export const generateMetadata = () =>
   dashboardPageMetadata("stats", "/stats");

@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { parseISO } from "date-fns";
 import { CalendarDate } from "@/components/calendar-date";
 import Image from "next/image";
@@ -66,6 +67,10 @@ import {
   type RaceClass,
   type SessionResult,
 } from "@/lib/api";
+
+export function generateStaticParams() {
+  return seasonParams();
+}
 
 export const generateMetadata = async ({ params }: SeasonPageProps) =>
   dashboardPageMetadata("home", "/", requireSeasonYear((await params).year));

@@ -25,6 +25,7 @@ const geistSans = Geist({
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
+  preload: false,
   subsets: ["latin"],
 });
 
@@ -33,6 +34,7 @@ const geistMono = Geist_Mono({
 // SaaS sans. Falls back to Geist for Korean / non-Latin chars.
 const sairaCondensed = Saira_Condensed({
   variable: "--font-display",
+  preload: false,
   subsets: ["latin"],
   weight: ["500", "600", "700", "800"],
 });

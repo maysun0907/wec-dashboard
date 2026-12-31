@@ -89,6 +89,15 @@ curl https://wec-dashboard-production.up.railway.app/api/v1/cars?year=2026 \
   key; translate event names only for display. Discovery reads one ID/slug
   inventory from `/api/v1/seasons/sitemap`, with its own notification tag and
   daily fallback. Race results and standings keep their own freshness windows.
+- Public production builds outside race week use the same inventory to warm
+  up to 16 seasons and 25 car pages per season per language. Social images
+  are keyed by entity, not language or year. New or over-budget URLs still
+  work through on-demand generation. Do not enable warmup on previews.
+- The image cache rule is limited to local files (one day in the browser).
+  Page refreshes still use the data tags. When investigating traffic, compare
+  function CPU, origin transfer and CDN requests separately. Count crawler
+  traffic by actual function cost before considering any crawler restrictions;
+  a large number of cached page hits is not evidence of heavy rendering.
 - **camelCase everywhere.** Backend serializes via Pydantic alias
   generator; never type a snake_case field on the frontend.
 - **Tailwind 4 + shadcn/ui.** Use `cn()` from `lib/utils.ts` for

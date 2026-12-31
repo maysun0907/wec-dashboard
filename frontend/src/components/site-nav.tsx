@@ -1,39 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Menu, Search } from "lucide-react";
+import { Menu } from "lucide-react";
 import { PublicLink } from "@/components/public-link";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { NAV_LINKS, isActive } from "./navigation-links";
 import { cn } from "@/lib/utils";
 import { parsePublicPath } from "@/lib/public-routing";
 
-// hrefs are static; labels resolve through the `nav` namespace at
-// render time so the language switcher updates the menu live.
-export const NAV_LINKS = [
-  { href: "/", key: "home" },
-  { href: "/races", key: "races" },
-  { href: "/live", key: "live" },
-  { href: "/standings", key: "standings" },
-  { href: "/drivers", key: "drivers" },
-  { href: "/teams", key: "teams" },
-  { href: "/cars", key: "cars" },
-  { href: "/rules", key: "rules" },
-  { href: "/circuits", key: "circuits" },
-  { href: "/stats", key: "stats" },
-] as const;
-
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
-}
+const MobileNavigation = dynamic(() => import("./mobile-navigation"), { ssr: false });
 
 /** Desktop horizontal nav. Hidden below lg; on smaller screens use <MobileMenu />. */
 export function SiteNav({ seasonYear }: { seasonYear: number }) {
@@ -71,69 +49,35 @@ export function MobileMenu({ seasonYear }: { seasonYear: number }) {
   const pathname = usePathname();
   const activePathname = parsePublicPath(pathname)?.internalPath ?? pathname;
   const t = useTranslations("nav");
-  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<boolean | null>(null);
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          data-mobile-menu-trigger
-          className="inline-flex shrink-0 border border-border/90 bg-secondary/55 text-foreground shadow-sm hover:border-foreground/35 hover:bg-secondary lg:hidden"
-          aria-label={t("openMenu")}
-          title={t("openMenu")}
-        >
-          <Menu className="size-5" />
-        </Button>
-      </SheetTrigger>
-      <SheetContent
-        side="right"
-        closeLabel={t("closeMenu")}
-        className="overflow-hidden border-l border-border bg-popover data-[side=right]:w-80"
+    <>
+      <Button
+        type="button"
+        ref={trigger}
+        variant="ghost"
+        size="icon"
+        data-mobile-menu-trigger
+        className="inline-flex shrink-0 border border-border/90 bg-secondary/55 text-foreground shadow-sm hover:border-foreground/35 hover:bg-secondary lg:hidden"
+        aria-label={t("openMenu")}
+        aria-haspopup="dialog"
+        aria-expanded={open === true}
+        title={t("openMenu")}
+        onClick={() => setOpen(true)}
       >
-        <SheetTitle className="sr-only">{t("navigation")}</SheetTitle>
-        <SheetDescription className="sr-only">
-          {t("navigationDescription")}
-        </SheetDescription>
-        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-12">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              // Defer dispatch so the sheet's close animation finishes
-              // before the search dialog mounts and steals focus.
-              setTimeout(
-                () => window.dispatchEvent(new Event("wec:open-search")),
-                150,
-              );
-            }}
-            className="mb-3 flex items-center gap-2 rounded-sm border border-border bg-secondary/40 px-3 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          >
-            <Search className="size-4" />
-            <span>{t("search")}</span>
-          </button>
-          {NAV_LINKS.map(({ href, key }) => {
-            const active = isActive(activePathname, href);
-            return (
-              <PublicLink
-                key={href}
-                href={href}
-                seasonYear={seasonYear}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "border-l-2 border-transparent px-3 py-2.5 text-base transition-colors",
-                  active
-                    ? "border-[var(--racing-red)] bg-secondary/60 text-foreground"
-                    : "text-muted-foreground hover:border-foreground/25 hover:bg-secondary/60 hover:text-foreground",
-                )}
-              >
-                {t(key)}
-              </PublicLink>
-            );
-          })}
-        </nav>
-      </SheetContent>
-    </Sheet>
+        <Menu className="size-5" />
+      </Button>
+      {open !== null && (
+        <MobileNavigation
+          seasonYear={seasonYear}
+          activePathname={activePathname}
+          open={open}
+          setOpen={setOpen}
+          trigger={trigger}
+        />
+      )}
+    </>
   );
 }

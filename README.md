@@ -65,9 +65,12 @@ LMP2 / LMGTE Pro / LMGTE Am).
 ```
 
 - **`frontend/`** — Next.js 16 (App Router), Tailwind v4, shadcn/ui,
-  Recharts, next-intl (nine locales). Off-week production builds pre-render
-  a bounded selection of careers, races, recent cars, standings and live pages.
-  Remaining pages are generated on first visit and reused by URL. Language and season come from the URL; only
+  Recharts, next-intl (nine locales). Off-week production builds with collector
+  notifications pre-render seasonal archives, tools, profiles, race pages and
+  shared social images. One image serves all translations of an entity.
+  The inventory is capped in `frontend/src/lib/prerender.ts`; overflow, previews,
+  race weeks and missing calendars use on-demand generation with the same
+  cache tags and freshness rules. Language and season come from the URL; only
   entry points and compatibility redirects need Proxy. Comparison and
   simulator pages cache a common page per locale and season; only the
   browser reads the shared-link selections. New comparison rows, lap

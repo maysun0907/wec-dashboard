@@ -1,3 +1,4 @@
+import { raceCardParams } from "@/lib/prerender";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import { parsePublicId } from "@/lib/public-routing";
@@ -12,6 +13,10 @@ export const contentType = OG_CONTENT_TYPE;
 // Share a single card across locales. Data tags can expire it before the weekly fallback.
 export const dynamic = "force-static";
 export const revalidate = 604800;
+
+export function generateStaticParams() {
+  return raceCardParams();
+}
 
 type Params = { id: string };
 

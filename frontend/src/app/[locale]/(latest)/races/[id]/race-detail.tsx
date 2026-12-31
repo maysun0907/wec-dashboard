@@ -370,6 +370,19 @@ function StatusBadge({ status, label }: { status: EventStatus; label: string }) 
   return <Badge variant={variant}>{label}</Badge>;
 }
 
+// Qualifying times, sectors and the pole driver are not used by the
+// classification table. Keep them out of every race/practice row sent to React.
+function classificationRow({
+  position, classPosition, status, carNumber, teamId, team, driverRefs, drivers,
+  raceClass, laps, bestLap, gap, topSpeedKph, pitStops, pointsAwarded,
+}: SessionResult) {
+  return {
+    position, classPosition, status: classPosition === 0 ? status : undefined,
+    carNumber, teamId, team, driverRefs, drivers, raceClass, laps, bestLap,
+    gap, topSpeedKph, pitStops, pointsAwarded,
+  };
+}
+
 function SelectedSessionResults({
   eventId,
   session,
@@ -419,7 +432,7 @@ function SelectedSessionResults({
             )}
           </div>
           {session.resultStatus !== "live" && <SessionWinnersCard type={session.type} rows={rows} />}
-          <ResultsCard label={label} type={session.type} rows={rows} />
+          <ResultsCard label={label} type={session.type} rows={rows.map(classificationRow)} />
           {session.hasLapChart !== false && (
             <RaceLapChartLazy sessionId={session.id} revision={revision} />
           )}
@@ -430,7 +443,7 @@ function SelectedSessionResults({
       ) : isPractice && rows.length <= 3 ? (
         <PracticeFastestCard label={label} rows={rows} />
       ) : (
-        <ResultsCard label={label} type={session.type} rows={rows} />
+        <ResultsCard label={label} type={session.type} rows={rows.map(classificationRow)} />
       )}
     </>
   );

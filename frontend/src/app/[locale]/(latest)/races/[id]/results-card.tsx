@@ -24,7 +24,11 @@ export function ResultsCard({
 }: {
   label: string;
   type: string;
-  rows: SessionResult[];
+  rows: Pick<SessionResult,
+    "position" | "classPosition" | "status" | "carNumber" | "teamId" | "team" |
+    "driverRefs" | "drivers" | "raceClass" | "laps" | "bestLap" | "gap" |
+    "topSpeedKph" | "pitStops" | "pointsAwarded"
+  >[];
 }) {
   const t = useTranslations("raceDetail");
   const isPractice = ["FP1", "FP2", "FP3", "FP4", "WARMUP"].includes(type);

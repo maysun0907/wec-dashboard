@@ -1,3 +1,4 @@
+import { seasonParams } from "@/lib/prerender";
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -23,6 +24,10 @@ import { dashboardPageMetadata } from "@/lib/dashboard-metadata";
 import { localDriverImage } from "@/lib/driver-image";
 import { requireSeasonYear, type SeasonPageProps } from "@/lib/season";
 import { seasonDataRevalidateSeconds } from "@/lib/cache-policy";
+
+export function generateStaticParams() {
+  return seasonParams().then((rows) => rows.filter(({ year }) => Number(year) >= 2026));
+}
 
 export async function generateMetadata({ params }: SeasonPageProps) {
   const year = requireSeasonYear((await params).year);
